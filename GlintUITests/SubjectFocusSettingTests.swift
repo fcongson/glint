@@ -21,6 +21,7 @@ final class SubjectFocusSettingTests: XCTestCase {
         app.buttons["Settings"].tap()
         let menu = app.alerts["Settings"]
         XCTAssertTrue(menu.waitForExistence(timeout: 5), "SET")
+        menu.buttons["Focus settings"].tap()  // SUBJECT AF is on the FOCUS page
         let row = menu.otherElements["Autofocus follows people"].firstMatch
         for _ in 0..<12 where !row.isHittable { menu.swipeUp() }
         XCTAssertTrue(row.exists, "the SUBJECT AF row")
@@ -65,7 +66,7 @@ final class SubjectFocusSettingTests: XCTestCase {
         let viewfinder = app.otherElements["Camera viewfinder"].firstMatch
         XCTAssertTrue(viewfinder.waitForExistence(timeout: 5), "the viewfinder")
         viewfinder.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
-        let autofocus = app.buttons["Autofocus"]
+        let autofocus = app.descendants(matching: .any)["focusModeSwitch"].firstMatch
         XCTAssertEqual(autofocus.value as? String, "On", "a tap leaves autofocus on")
         XCTAssertTrue(app.buttons["Take photo"].isHittable, "the camera keeps working after the tap")
         sleep(2)  // detection runs while the tap's focus holds; the app must stay up
