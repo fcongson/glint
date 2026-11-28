@@ -30,7 +30,7 @@ struct SetMenuTests {
         for mode in [CaptureMode.photo, .video] {
             #expect(
                 rows(on: .focus, in: mode) == [
-                    .magnifier, .focusAreas, .peakingShow, .peakingMode, .sensitivity, .colour, .lines,
+                    .magnifier, .focusAreas, .subjectFocus, .peakingShow, .peakingMode, .sensitivity, .colour, .lines,
                 ])
         }
         #expect(SetMenu.Tile.peakingShow.heading == "PEAKING" && SetMenu.Tile.magnifier.heading == nil)

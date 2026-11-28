@@ -22,7 +22,8 @@ struct SavedSettingsTests {
             peakingSensitivity: .high, peakingAppearance: PeakingAppearance(color: .blue, lines: .fine),
             peakingMode: .sweep, isFocusAreasEnabled: true, isZebraEnabled: true, zebraLevel: .ninety,
             isMagnifierEnabled: false, flash: .auto, histogramStyle: .rgb,
-            isGridEnabled: true, isLevelEnabled: true, toolRow: layout, minShutter: .s250)
+            isGridEnabled: true, isLevelEnabled: true, toolRow: layout, minShutter: .s250,
+            isSubjectFocusEnabled: false)
         settings.save(to: defaults)
         #expect(SavedSettings.load(from: defaults) == settings)
     }
@@ -37,7 +38,8 @@ struct SavedSettingsTests {
         #expect(
             loaded.flash == nil && loaded.histogramStyle == nil && loaded.isGridEnabled == nil
                 && loaded.isLevelEnabled == nil && loaded.toolRow == nil
-                && loaded.minShutter == nil)
+                && loaded.minShutter == nil
+                && loaded.isSubjectFocusEnabled == nil)
     }
 
     @Test func anOlderSavesPeakingSwitchBecomesTheShowChoice() throws {

@@ -34,6 +34,7 @@ extension CaptureSession {
             }
             applyFocus(d, lockedAt: manualFocus)
             applyMinimumShutter(d)
+            applySubjectPoint(d)
         }
     }
 
