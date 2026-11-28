@@ -32,8 +32,9 @@ actor CaptureSession {
     private var videoInput: AVCaptureDeviceInput?
     private var lensDevices: [String: AVCaptureDevice] = [:]
     var wbTint: Float = 0
-    private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
-    private var rotationObservation: NSKeyValueObservation?
+    var rotationCoordinator: AVCaptureDevice.RotationCoordinator?  // the preview's rotation
+    let orientation: CaptureOrientationSensor  // the saved files' rotation, see `applyCaptureRotation`
+    var rotationObservation: NSKeyValueObservation?
     private var subjectAreaObserver: (any NSObjectProtocol)?
     var deviceObservations: [NSKeyValueObservation] = []  // meter and lens position, for the active device
     var manualFocusPosition: Float?  // nil while autofocus is in charge
@@ -76,6 +77,8 @@ actor CaptureSession {
             histogram: { emit.yield(.analysis(.histogram($0))) }, bodies: { emit.yield(.analysis(.bodies($0))) },
             motion: { stops in commands.yield { $0.setMotionStops(stops) } },  // straight to the actor, not via the UI
             renderer: viewfinder)
+        // Gravity also tells the subject detector which way up to look for people.
+        orientation = CaptureOrientationSensor { [analyzer] in analyzer.setSubjectAngle(Int($0)) }
         faceDetector = FaceDetector(report: { emit.yield(.analysis(.faces($0))) })
         // Lives as long as the app; the controller that owns this session is never torn down.
         Task { await self.run(commandStream) }
@@ -135,7 +138,7 @@ actor CaptureSession {
         let info = applyDeviceSettings(wide)
         observeSession()
         wantsRunning = true
-        session.startRunning()  // returns once the preview is running; deferred outputs follow shortly after
+        startSession()  // returns once the preview is running; deferred outputs follow shortly after
         Log.camera.notice("[\(Log.copy, privacy: .public)] camera started")
         restoreAfterReconfiguration()
         subjectAreaObserver = NotificationCenter.default.addObserver(
@@ -321,31 +324,6 @@ actor CaptureSession {
                 raisedMaxFrameDuration = false
             }
         }
-    }
-
-    // MARK: Rotation
-
-    /// Ties rotation to the active device and the on-screen preview, so it's rebuilt when either changes.
-    /// The preview layer is found through the session's connections rather than handed in from the UI.
-    func updateRotationCoordinator() {
-        guard let device else { return }
-        let previewLayer = session.connections.lazy.compactMap(\.videoPreviewLayer).first
-        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
-        rotationCoordinator = coordinator
-        emit.yield(.session(.previewRotation(angle: coordinator.videoRotationAngleForHorizonLevelPreview)))
-        analyzer.setSubjectAngle(Int(coordinator.videoRotationAngleForHorizonLevelCapture.rounded()))
-        rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) {
-            [emit, analyzer] c, _ in
-            analyzer.setSubjectAngle(Int(c.videoRotationAngleForHorizonLevelCapture.rounded()))
-            emit.yield(.session(.previewRotation(angle: c.videoRotationAngleForHorizonLevelPreview)))
-        }
-    }
-
-    func applyCaptureRotation(to output: AVCaptureOutput) {
-        guard let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
-            let conn = output.connection(with: .video), conn.isVideoRotationAngleSupported(angle)
-        else { return }
-        conn.videoRotationAngle = angle
     }
 
     // MARK: Lens switching

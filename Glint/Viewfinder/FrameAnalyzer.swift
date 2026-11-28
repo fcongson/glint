@@ -6,10 +6,11 @@ import os
 /// `renderer`, which draws the viewfinder. `output` stays attached to the session, with its connection enabled only
 /// while one is wanted, so frames only arrive then.
 ///
-/// Owned by `CaptureSession` and never shared. `wants` is set from the session's actor and read on `queue`, so
+/// Owned by `CaptureSession`; only `setSubjectAngle`, behind its own lock, is called from elsewhere (the
+/// orientation sensor's queue). `wants` is set from the session's actor and read on `queue`, so
 /// it sits behind a lock; `lastHistogram` is only touched by the delegate callback, which AVFoundation always
 /// calls on `queue`.
-final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     struct Wants: Sendable, Equatable {
         var histogram = false
         var histogramRGB = false  // the histogram also wants red, green and blue (HISTOGRAM in SET)

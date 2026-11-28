@@ -4,6 +4,13 @@ import os
 extension CaptureSession {
     // MARK: Running and analysis
 
+    /// Starts the session, and with it the gravity reading that the saved files' rotation comes from. Blocks until
+    /// the preview is running.
+    func startSession() {
+        session.startRunning()
+        orientation.setRunning(true)
+    }
+
     /// Stops the camera while it isn't on screen (the review), which is most of what a camera app spends battery
     /// on, and starts it again after. Never stops mid-recording or mid-shot: see `stopIfIdle`.
     func setRunning(_ running: Bool) {
@@ -12,7 +19,7 @@ extension CaptureSession {
             "[\(Log.copy, privacy: .public)] setRunning(\(running)), session running: \(self.session.isRunning)")
         if running {
             if !session.isRunning {
-                session.startRunning()  // blocks until frames are flowing
+                startSession()  // blocks until frames are flowing
                 Log.camera.notice("[\(Log.copy, privacy: .public)] camera started again")
                 emit.yield(.session(.resumed))
                 schedulePhotoPreparation()  // skipped while it was stopped
@@ -34,6 +41,7 @@ extension CaptureSession {
             return
         }
         session.stopRunning()
+        orientation.setRunning(false)
         Log.camera.notice("[\(Log.copy, privacy: .public)] camera stopped, so it's free for the other copy")
         analyzer.releaseViewfinderResources()  // no frames to draw while stopped; made again on the next one
     }

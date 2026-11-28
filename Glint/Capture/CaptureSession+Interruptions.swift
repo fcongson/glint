@@ -45,7 +45,7 @@ extension CaptureSession {
             return
         }
         guard wantsRunning, !session.isRunning else { return }
-        session.startRunning()
+        startSession()
         schedulePhotoPreparation()
     }
 }
