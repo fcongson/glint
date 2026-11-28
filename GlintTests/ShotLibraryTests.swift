@@ -65,4 +65,88 @@ struct ShotLibraryTests {
         library.add(try review(), info: info, location: nil)
         #expect(library.shots.first?.place == nil)
     }
+
+    private func thumbnail() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+    }
+
+    @Test func comingBackToTheAppShowsAPhotoSavedMeanwhile() async {
+        let library = ShotLibrary(placeName: { _ in nil })
+        let old = thumbnail(), fromLockScreen = thumbnail()
+        library.showPreview(old)
+        library.developed(nil, info: info, location: nil)
+        await library.showLatestSaved(canRead: true, latest: { fromLockScreen })
+        #expect(library.lastThumbnail === fromLockScreen)
+        #expect(library.shots.isEmpty)  // review still shows only this session's shots
+    }
+
+    @Test func aShotStillBeingDevelopedKeepsItsPreview() async {
+        let library = ShotLibrary(placeName: { _ in nil })
+        let preview = thumbnail()
+        library.showPreview(preview)
+        await library.showLatestSaved(canRead: true, latest: { UIImage() })
+        #expect(library.lastThumbnail === preview)
+    }
+
+    @Test func aShotThatArrivesWhileTheLibraryIsReadKeepsItsPreview() async {
+        let library = ShotLibrary(placeName: { _ in nil })
+        let preview = thumbnail()
+        await library.showLatestSaved(
+            canRead: true,
+            latest: {
+                library.showPreview(preview)
+                return UIImage()
+            })
+        #expect(library.lastThumbnail === preview)
+    }
+
+    @Test func theLibraryCanShowAgainOnceTheShotIsDevelopedOrFailed() async throws {
+        let library = ShotLibrary(placeName: { _ in nil })
+        let latest = thumbnail()
+        library.showPreview(thumbnail())
+        library.add(try review(), info: info, location: nil)
+        await library.showLatestSaved(canRead: true, latest: { latest })
+        #expect(library.lastThumbnail === latest)
+
+        library.showPreview(thumbnail())
+        library.developed(nil, info: info, location: nil)
+        let next = thumbnail()
+        await library.showLatestSaved(canRead: true, latest: { next })
+        #expect(library.lastThumbnail === next)
+    }
+
+    @Test func nothingChangesWithoutReadAccess() async {
+        let library = ShotLibrary(placeName: { _ in nil })
+        let shown = thumbnail()
+        library.showPreview(shown)
+        library.developed(nil, info: info, location: nil)
+        await library.showLatestSaved(canRead: false, latest: { UIImage() })
+        #expect(library.lastThumbnail === shown)
+    }
+
+    @Test func theLibraryWaitsUntilEveryPreviewShownHasBeenDeveloped() async throws {
+        let library = ShotLibrary(placeName: { _ in nil })
+        let second = thumbnail()
+        library.showPreview(thumbnail())
+        library.showPreview(second)
+        library.add(try review(), info: info, location: nil)  // the first is developed, the second isn't
+        let developed = library.lastThumbnail
+        await library.showLatestSaved(canRead: true, latest: { UIImage() })
+        #expect(library.lastThumbnail === developed)
+
+        library.developed(nil, info: info, location: nil)  // the second failed
+        let latest = thumbnail()
+        await library.showLatestSaved(canRead: true, latest: { latest })
+        #expect(library.lastThumbnail === latest)
+    }
+
+    @Test func aResultWithNoPreviewBeforeItDoesNotMakeTheLibraryForgetTheNextOne() async throws {
+        let library = ShotLibrary(placeName: { _ in nil })
+        library.developed(nil, info: info, location: nil)
+        library.add(try review(), info: info, location: nil)
+        let preview = thumbnail()
+        library.showPreview(preview)
+        await library.showLatestSaved(canRead: true, latest: { UIImage() })
+        #expect(library.lastThumbnail === preview)
+    }
 }

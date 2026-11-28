@@ -706,7 +706,7 @@ final class CameraController {
     }
 
     private func addShot(_ result: PhotoProcessor.Result, location: CLLocation?, shotTime: Double) {
-        if let image = result.review { shotLibrary.add(image, info: result.info, location: location) }
+        shotLibrary.developed(result.review, info: result.info, location: location)
         analysisPause.photoFinished()
         #if DEBUG
             debugReadout.shotFinished(

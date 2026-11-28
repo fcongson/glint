@@ -37,6 +37,9 @@ struct ContentView: View {
             )
             // Remembered between launches, like a camera's settings. Leaving the screen comes before any quit.
             if phase != .active { cam.settingsSync.flush() } else { cam.reloadSavedSettings() }
+            #if !LOCKED_CAPTURE  // shots taken from the Lock Screen while the app was away
+                if phase == .active { Task { await cam.shotLibrary.showLatestSaved() } }
+            #endif
             #if LOCKED_CAPTURE  // the app's camera is stopped by the system in the background; the extension's isn't
                 cam.setInForeground(phase == .active)
             #endif
