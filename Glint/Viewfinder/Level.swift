@@ -49,6 +49,7 @@ final class LevelModel {
     @ObservationIgnored private lazy var sensor = LevelSensor { [weak self] in self?.sensed($0) }
 
     func setEnabled(_ on: Bool) {
+        guard on != isEnabled else { return }
         isEnabled = on
         if !on { show(nil) }
     }

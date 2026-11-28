@@ -46,7 +46,7 @@ extension SetMenu {
     enum Tile: CaseIterable {
         case fileType, aspect, flash, minShutter
         case resolution, frameRate, codec, encoding, recordingExposure, light
-        case magnifier, focusAreas, peakingShow, peakingMode, sensitivity, colour, lines
+        case magnifier, focusAreas, subjectFocus, peakingShow, peakingMode, sensitivity, colour, lines
         case histogram, zebras, grid, level
         case toolRowPhoto, toolRowVideo, railSide
         case debugInfo
@@ -62,6 +62,7 @@ extension SetMenu {
             case .lines: "LINES"
             case .zebras: "ZEBRAS"
             case .focusAreas: "AF SQUARES"
+            case .subjectFocus: "SUBJECT AF"
             case .railSide: "SIDE"
             case .toolRowPhoto: "PHOTO"
             case .toolRowVideo: "VIDEO"
@@ -87,7 +88,8 @@ extension SetMenu {
             case .fileType, .aspect, .flash, .minShutter, .resolution, .frameRate, .codec, .encoding,
                 .recordingExposure, .light:
                 .capture
-            case .magnifier, .focusAreas, .peakingShow, .peakingMode, .sensitivity, .colour, .lines: .focus
+            case .magnifier, .focusAreas, .subjectFocus, .peakingShow, .peakingMode, .sensitivity, .colour, .lines:
+                .focus
             case .histogram, .zebras, .grid, .level: .display
             case .toolRowPhoto, .toolRowVideo, .railSide: .layout
             case .debugInfo: .developer
@@ -115,6 +117,7 @@ extension SetMenu {
             case .lines: "Peaking lines"
             case .zebras: "Zebra level"
             case .focusAreas: "Squares on what's in focus in autofocus"
+            case .subjectFocus: "Autofocus follows people"
             case .railSide: "Focus rail side"
             case .toolRowPhoto: "Photo tool row"
             case .toolRowVideo: "Video tool row"

@@ -35,6 +35,7 @@ struct SavedSettings: Codable, Equatable {
     var isLevelEnabled: Bool?
     var toolRow: ToolRowLayout?
     var minShutter: MinShutterSetting?
+    var isSubjectFocusEnabled: Bool?
 
     /// When peaking is shown: the saved choice, or what an older save's on or off meant (on was In MF).
     var chosenPeakingShow: PeakingShow? { peakingShow ?? isPeakingEnabled.map { $0 ? .inMF : .off } }
