@@ -44,7 +44,7 @@ enum SetPage: String, CaseIterable {
 
 extension SetMenu {
     enum Tile: CaseIterable {
-        case fileType, aspect, flash
+        case fileType, aspect, flash, minShutter
         case resolution, frameRate, codec, encoding, recordingExposure, light
         case magnifier, focusAreas, peakingShow, peakingMode, sensitivity, colour, lines
         case histogram, zebras, grid, level
@@ -74,6 +74,7 @@ extension SetMenu {
             case .recordingExposure: "REC EXPOSURE"  // exposure while recording; the full name doesn't fit the column
             case .debugInfo: "DEBUG INFO"
             case .flash: "FLASH"
+            case .minShutter: "MIN SHUTTER"
             case .light: "LIGHT"
             case .histogram: "HISTOGRAM"
             case .grid: "GRID"
@@ -83,7 +84,8 @@ extension SetMenu {
 
         var page: SetPage {
             switch self {
-            case .fileType, .aspect, .flash, .resolution, .frameRate, .codec, .encoding, .recordingExposure, .light:
+            case .fileType, .aspect, .flash, .minShutter, .resolution, .frameRate, .codec, .encoding,
+                .recordingExposure, .light:
                 .capture
             case .magnifier, .focusAreas, .peakingShow, .peakingMode, .sensitivity, .colour, .lines: .focus
             case .histogram, .zebras, .grid, .level: .display
@@ -125,6 +127,7 @@ extension SetMenu {
             case .recordingExposure: "Exposure while recording"
             case .debugInfo: "Debug info"
             case .flash: "Flash"
+            case .minShutter: "Minimum shutter speed"
             case .light: "Video light"
             case .histogram: "Histogram"
             case .grid: "Grid"
@@ -135,7 +138,7 @@ extension SetMenu {
         /// The capture mode a row is only for: the photo format in PHOTO, the video format in VIDEO.
         private var mode: CaptureMode? {
             switch self {
-            case .fileType, .aspect, .flash: .photo
+            case .fileType, .aspect, .flash, .minShutter: .photo
             case .resolution, .frameRate, .codec, .encoding, .recordingExposure, .light: .video
             default: nil
             }

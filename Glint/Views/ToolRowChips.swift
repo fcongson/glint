@@ -22,7 +22,7 @@ struct ToolRowChip: View {
             toggle("AF□", on: cam.aids.isFocusAreasEnabled) { cam.aids.setFocusAreasEnabled($0) }
                 .accessibilityHint("Squares on what's in focus while autofocus runs.")
         case .grid: toggle("GRID", on: cam.isGridEnabled) { cam.setGridEnabled($0) }
-        case .level: toggle("LEVEL", on: cam.isLevelEnabled) { cam.setLevelEnabled($0) }
+        case .level: toggle("LEVEL", on: cam.levelModel.isEnabled) { cam.setLevelEnabled($0) }
         case .fileType: fileType
         case .aspect: aspect
         case .flash: flash
