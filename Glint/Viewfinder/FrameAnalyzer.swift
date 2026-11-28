@@ -15,7 +15,8 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         var histogramRGB = false  // the histogram also wants red, green and blue (HISTOGRAM in SET)
         var viewfinder: ViewfinderSettings?  // non-nil while the GPU viewfinder draws
         var subjects = false  // subject autofocus looks for people a few times a second
-        var any: Bool { histogram || viewfinder != nil || subjects }
+        var motion = false  // Auto's minimum shutter follows movement in the scene (`MotionAnalyzer`)
+        var any: Bool { histogram || viewfinder != nil || subjects || motion }
     }
 
     let output = AVCaptureVideoDataOutput()
@@ -27,6 +28,8 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     private let publishBodies: @Sendable ([SubjectCandidate]) -> Void
     private let subjectDetector = SubjectDetector()
     private let subjectAngle = OSAllocatedUnfairLock(initialState: 90)
+    let motion: MotionAnalyzer
+    private var lastMotion: Double = 0
     private let renderer: ViewfinderRenderer?
 
     /// The level clipped white was last seen at (see `Histogram.whiteLevel`), remembered per lens and format
@@ -57,10 +60,11 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     init(
         histogram: @escaping @Sendable (Histogram) -> Void, bodies: @escaping @Sendable ([SubjectCandidate]) -> Void,
-        renderer: ViewfinderRenderer?
+        motion: @escaping @Sendable (Double) -> Void, renderer: ViewfinderRenderer?
     ) {
         publishHistogram = histogram
         publishBodies = bodies
+        self.motion = MotionAnalyzer(report: motion)
         self.renderer = renderer
         super.init()
         output.alwaysDiscardsLateVideoFrames = true
@@ -79,8 +83,21 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         subjectAngle.withLock { $0 = angle }
     }
 
+    /// Turns the motion analysis on or off, leaving what else wants frames alone. Returns whether the output's
+    /// frames should now flow.
+    func setMotion(_ on: Bool) -> Bool {
+        let wanted = wants.withLock { current in
+            current.motion = on
+            return current.any
+        }
+        motion.setRunning(on)
+        return wanted
+    }
+
     /// Whether anything wants frames right now.
     var isWanted: Bool { wants.withLock { $0.any } }
+
+    var isMotionOn: Bool { wants.withLock { $0.motion } }
 
     /// Screen-sized frames unless the GPU viewfinder needs full resolution (peaking, magnifying).
     private static func previewSized(_ wants: Wants) -> Bool {
@@ -96,10 +113,12 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     /// full-size ones and shrinks them itself by a whole factor (block averaging) on the GPU, so its filter sees a
     /// known, clean scale rather than whatever the preview scaler did. If that changes the frame size
     /// (`needsReconfiguration`), the caller wraps this in a session configuration.
-    func set(_ new: Wants) {
-        let hadViewfinder = wants.withLock { current in
-            defer { current = new }
-            return current.viewfinder != nil
+    func set(_ asked: Wants) {
+        let (hadViewfinder, new) = wants.withLock { current -> (Bool, Wants) in
+            var merged = asked
+            merged.motion = current.motion  // not the aids' to say; see `setMotion`
+            defer { current = merged }
+            return (current.viewfinder != nil, merged)
         }
         if hadViewfinder, new.viewfinder == nil { releaseViewfinderResources() }
         let previewSized = Self.previewSized(new)
@@ -124,7 +143,9 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         let doHistogram = (current.histogram || current.viewfinder?.zebras != nil) && t - lastHistogram > 0.2
         let doViewfinder = current.viewfinder != nil && renderer != nil
         let doSubjects = current.subjects && t - lastSubjects >= SubjectDetector.interval
-        guard doHistogram || doViewfinder || doSubjects, let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
+        let doMotion = current.motion && t - lastMotion >= MotionAnalyzer.interval
+        guard doHistogram || doViewfinder || doSubjects || doMotion,
+            let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
         else { return }
         followWhiteKey()
         if doHistogram, let histogram = Histogram(lumaOf: pixelBuffer, rgb: current.histogram && current.histogramRGB) {
@@ -135,6 +156,10 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if doSubjects {
             lastSubjects = t
             publishBodies(subjectDetector.bodies(in: pixelBuffer, angle: subjectAngle.withLock { $0 }))
+        }
+        if doMotion {
+            lastMotion = t
+            motion.process(pixelBuffer, at: t)
         }
         if doViewfinder, var settings = current.viewfinder {
             settings.zebraWhite = whiteLevel
