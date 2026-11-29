@@ -28,6 +28,13 @@ struct SavedPhotoLogTests {
         #expect(log.load()[2].files == ["IMG-c.heic", "IMG-c.dng"])
     }
 
+    @Test func aPhotoAlreadyRecordedIsNotListedTwice() {
+        let (log, _) = makeLog()
+        log.append([photo("a", files: ["IMG-a.heic"]), photo("b")])
+        log.append([photo("a", files: ["IMG-a.heic"]), photo("c")])
+        #expect(log.load().map(\.assetID) == ["a", "b", "c"])
+    }
+
     @Test func whatWasSavedIsStillThereForAnotherCopyOfTheLog() {
         // The Lock Screen camera writes it and the app reads it: two values for the one file.
         let (log, _) = makeLog()

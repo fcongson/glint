@@ -40,9 +40,15 @@ struct SavedPhotoLog: Sendable {
         Self.lock.withLock { read() }
     }
 
+    /// Adds `photos`, leaving out any whose asset is already recorded, so one handed over twice isn't listed twice.
     func append(_ photos: [SavedPhoto]) {
         guard !photos.isEmpty else { return }
-        Self.lock.withLock { write(read() + photos) }
+        Self.lock.withLock {
+            let existing = read()
+            let known = Set(existing.map(\.assetID))
+            let new = photos.filter { !known.contains($0.assetID) }
+            if !new.isEmpty { write(existing + new) }
+        }
     }
 
     /// Forgets `assetID` and gives back what was recorded for it, if anything.
@@ -64,9 +70,16 @@ struct SavedPhotoLog: Sendable {
     }
 
     private func write(_ photos: [SavedPhoto]) {
-        guard let data = try? JSONEncoder().encode(photos) else { return }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
+        do {
+            let data = try JSONEncoder().encode(photos)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            Log.photos.error(
+                "[\(Log.copy, privacy: .public)] saved-photo log not written: \(error.localizedDescription, privacy: .public)"
+            )
+        }
     }
 
     /// Deletes the named copies from `directory`; a file that's already gone is fine. Returns how many were removed.

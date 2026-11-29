@@ -14,6 +14,15 @@ enum LockScreenCaptures {
     /// The current Lock Screen session's folder. Nil in the app, where copies go straight to Documents.
     static var sessionDirectory: URL? { directory.withLock { $0 } }
 
+    /// The log of what a Lock Screen session saved, kept in the session's folder. The extension can't write the
+    /// log in the app group (it fails there), but it can write here, and the app merges this into the real one.
+    static let logFileName = "saved-photos.json"
+
+    /// Where a photo saved now is noted: the session's folder in the Lock Screen camera, else the app's own log.
+    static var logForSavedPhotos: SavedPhotoLog? {
+        sessionDirectory.map { SavedPhotoLog(url: $0.appendingPathComponent(logFileName)) } ?? SavedPhotoLog.shared
+    }
+
     /// Called by the capture extension as its session starts.
     static func begin(in url: URL) {
         directory.withLock { $0 = url }
@@ -35,10 +44,22 @@ enum LockScreenCaptures {
     }
 
     #if !LOCKED_CAPTURE
+        /// Merges the log a Lock Screen session kept in `folder` into `log`, then removes it so it isn't moved into
+        /// Documents with the photos. Returns how many photos it held.
+        @discardableResult
+        static func mergeLog(in folder: URL, into log: SavedPhotoLog?) -> Int {
+            let file = folder.appendingPathComponent(logFileName)
+            let photos = SavedPhotoLog(url: file).load()
+            guard let log, !photos.isEmpty else { return 0 }
+            log.append(photos)
+            try? FileManager.default.removeItem(at: file)
+            return photos.count
+        }
+
         /// In the app: brings in what Lock Screen sessions left, now and as more arrive, and tells the system each
         /// folder is finished with. Runs for as long as the app does.
         @available(iOS 18.0, *)
-        static func collect() async {
+        static func collect(refreshing library: ShotLibrary) async {
             guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
                 return
             }
@@ -51,9 +72,11 @@ enum LockScreenCaptures {
                 @unknown default: folders = []
                 }
                 for folder in folders {
+                    mergeLog(in: folder, into: .shared)
                     moveFiles(from: folder, to: documents)
                     try? await LockedCameraCaptureManager.shared.invalidateSessionContent(at: folder)
                 }
+                await library.showLatestSaved()  // the photos are in the log now: the thumbnail can show them
             }
         }
     #endif
