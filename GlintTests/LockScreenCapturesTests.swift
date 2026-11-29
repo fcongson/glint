@@ -54,6 +54,44 @@ struct LockScreenCapturesTests {
         #expect(LockScreenCaptures.moveFiles(from: documents.appendingPathComponent("gone"), to: documents) == 0)
     }
 
+    private func photo(_ id: String, file: String) -> SavedPhoto {
+        SavedPhoto(assetID: id, files: [file], savedAt: Date(timeIntervalSince1970: 0))
+    }
+
+    /// The extension can't write the app group's log, so its session folder carries one that the app merges in.
+    @Test func aSessionsLogIsMergedIntoTheAppsLogAndNotMovedWithThePhotos() throws {
+        let session = try folder("session"), documents = try folder("documents"), shared = try folder("shared")
+        defer { [session, documents, shared].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let appLog = SavedPhotoLog(url: shared.appendingPathComponent("saved-photos.json"))
+        appLog.append([photo("old", file: "IMG-0.heic")])
+        let sessionLog = SavedPhotoLog(url: session.appendingPathComponent(LockScreenCaptures.logFileName))
+        sessionLog.append([photo("a", file: "IMG-1.dng"), photo("b", file: "IMG-2.heic")])
+        try Data("dng".utf8).write(to: session.appendingPathComponent("IMG-1.dng"))
+
+        #expect(LockScreenCaptures.mergeLog(in: session, into: appLog) == 2)
+        LockScreenCaptures.moveFiles(from: session, to: documents)
+        #expect(appLog.load().map(\.assetID) == ["old", "a", "b"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: documents.path) == ["IMG-1.dng"])
+    }
+
+    @Test func aSessionLogIsKeptWhenThereIsNowhereToMergeItYet() throws {
+        let session = try folder("session")
+        defer { try? FileManager.default.removeItem(at: session) }
+        let sessionLog = SavedPhotoLog(url: session.appendingPathComponent(LockScreenCaptures.logFileName))
+        sessionLog.append([photo("a", file: "IMG-1.dng")])
+
+        #expect(LockScreenCaptures.mergeLog(in: session, into: nil) == 0)
+        #expect(sessionLog.load().count == 1)
+    }
+
+    @Test func aSessionWithoutALogMergesNothing() throws {
+        let session = try folder("session"), shared = try folder("shared")
+        defer { [session, shared].forEach { try? FileManager.default.removeItem(at: $0) } }
+        let appLog = SavedPhotoLog(url: shared.appendingPathComponent("saved-photos.json"))
+        #expect(LockScreenCaptures.mergeLog(in: session, into: appLog) == 0)
+        #expect(appLog.load().isEmpty)
+    }
+
     /// In the app there's no Lock Screen session, so copies go to Documents.
     @Test func theAppHasNoSessionFolder() {
         #expect(LockScreenCaptures.sessionDirectory == nil)

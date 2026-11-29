@@ -1,6 +1,7 @@
 import CoreLocation
 import Foundation
 import Photos
+import os
 
 /// Saves finished captures: a copy in the app's Documents folder, plus the Photos library.
 /// `report` receives a short user-facing result ("Saved", "Photos access denied", …) and may be called on any queue.
@@ -19,19 +20,19 @@ enum MediaLibrary {
             ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
     }
 
-    /// The Photos assets a save creates, filled in by the change block (which runs on Photos' own queue) and read
-    /// once the save has finished.
-    private final class CreatedAssets: @unchecked Sendable {
-        private let lock = NSLock()
-        private var ids: [String] = []
-        func add(_ id: String?) { if let id { lock.withLock { ids.append(id) } } }
-        var all: [String] { lock.withLock { ids } }
-    }
-
-    /// Notes the saved photos in the log review reads from: each created asset with the Documents copies of it.
-    /// `files` lines up with `assets`.
-    private static func record(_ assets: CreatedAssets, files: [[String]]) {
-        SavedPhotoLog.shared?.append(SavedPhoto.entries(assetIDs: assets.all, files: files, savedAt: Date()))
+    /// Notes a photo in the log review reads from, with the Documents copies of it, from inside the change that
+    /// creates its asset. Doing it in Photos' completion handler instead lost it for every Lock Screen shot: the
+    /// session can end before Photos calls back. An asset that then isn't created just stops resolving. In the
+    /// Lock Screen camera the note goes in the session's folder, which the app merges (`LockScreenCaptures`).
+    private static func note(_ id: String?, files: [String]) {
+        let log = LockScreenCaptures.logForSavedPhotos
+        guard let id, let log else {
+            Log.photos.error(
+                "[\(Log.copy, privacy: .public)] saved photo not logged: asset id \(id != nil), log \(log != nil)"
+            )
+            return
+        }
+        log.append(SavedPhoto.entries(assetIDs: [id], files: [files], savedAt: Date()))
     }
 
     /// The capture ID keeps file names unique when several shots land in the same second.
@@ -45,7 +46,6 @@ enum MediaLibrary {
                 report("Save failed: \(error.localizedDescription)")
             }
         }
-        let created = CreatedAssets()
         requestAddAccess { granted in
             guard granted else { report("Photos access denied"); return }
             PHPhotoLibrary.shared().performChanges({
@@ -54,9 +54,8 @@ enum MediaLibrary {
                 let request = PHAssetCreationRequest.forAsset()
                 request.location = location
                 request.addResource(with: .photo, data: data, options: options)
-                created.add(request.placeholderForCreatedAsset?.localIdentifier)
+                note(request.placeholderForCreatedAsset?.localIdentifier, files: [name])
             }) { ok, error in
-                if ok { record(created, files: [[name]]) }
                 report(ok ? "Saved" : "Save failed: \(error?.localizedDescription ?? "?")")
             }
         }
@@ -81,7 +80,6 @@ enum MediaLibrary {
         // through a temporary file, which Photos moves into the library.
         let tempDNG = FileManager.default.temporaryDirectory.appendingPathComponent(base + ".dng")
         let removeTemp: @Sendable () -> Void = { try? FileManager.default.removeItem(at: tempDNG) }
-        let created = CreatedAssets()
         requestAddAccess { granted in
             guard granted else { report("Photos access denied"); return }
             do {
@@ -97,10 +95,10 @@ enum MediaLibrary {
                 let options = rawOptions
                 options.shouldMoveFile = true
                 request.addResource(with: .alternatePhoto, fileURL: tempDNG, options: options)
-                created.add(request.placeholderForCreatedAsset?.localIdentifier)
+                note(request.placeholderForCreatedAsset?.localIdentifier, files: [base + ".heic", base + ".dng"])
             }) { ok, _ in
                 removeTemp()  // already gone if Photos moved it
-                if ok { record(created, files: [[base + ".heic", base + ".dng"]]); report("Saved"); return }
+                if ok { report("Saved"); return }
                 saveSeparately(heic: heic, dng: dng, base: base, location: location, report: report)
             }
         }
@@ -111,16 +109,14 @@ enum MediaLibrary {
         heic: Data, dng: Data, base: String, location: CLLocation?,
         report: @escaping @Sendable (String) -> Void
     ) {
-        let created = CreatedAssets()
         PHPhotoLibrary.shared().performChanges({
-            for (data, options) in [(heic, nil), (dng, rawOptions)] as [(Data, PHAssetResourceCreationOptions?)] {
+            for (name, data) in [(base + ".heic", heic), (base + ".dng", dng)] {
                 let request = PHAssetCreationRequest.forAsset()
                 request.location = location
-                request.addResource(with: .photo, data: data, options: options)
-                created.add(request.placeholderForCreatedAsset?.localIdentifier)
+                request.addResource(with: .photo, data: data, options: name.hasSuffix(".dng") ? rawOptions : nil)
+                note(request.placeholderForCreatedAsset?.localIdentifier, files: [name])
             }
         }) { ok, error in
-            if ok { record(created, files: [[base + ".heic"], [base + ".dng"]]) }
             report(
                 ok
                     ? "Saved RAW and HEIC as separate photos"
@@ -150,12 +146,10 @@ enum MediaLibrary {
         let removeTemp: @Sendable () -> Void = { try? FileManager.default.removeItem(at: tempURL) }
         requestAddAccess { granted in
             guard granted else { report("Photos access denied"); removeTemp(); return }
-            let created = CreatedAssets()
             PHPhotoLibrary.shared().performChanges({
                 let request = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: tempURL)
-                created.add(request?.placeholderForCreatedAsset?.localIdentifier)
+                note(request?.placeholderForCreatedAsset?.localIdentifier, files: [tempURL.lastPathComponent])
             }) { ok, _ in
-                if ok { record(created, files: [[tempURL.lastPathComponent]]) }
                 report(ok ? "Video saved" : "Video save failed")
                 saved(ok)
                 removeTemp()

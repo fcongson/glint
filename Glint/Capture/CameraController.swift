@@ -220,7 +220,7 @@ final class CameraController {
         #if !LOCKED_CAPTURE  // location permission belongs to the app; Lock Screen shots are saved untagged
             locationProvider.start()
             if #available(iOS 18.0, *) {
-                Task.detached(priority: .utility) { await LockScreenCaptures.collect() }
+                Task.detached(priority: .utility) { await LockScreenCaptures.collect(refreshing: self.shotLibrary) }
             }
             Task { await shotLibrary.showLatestSaved(onlyIfNone: true) }  // the thumbnail isn't empty on opening
         #endif
