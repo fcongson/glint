@@ -56,27 +56,43 @@ enum LockScreenCaptures {
             return photos.count
         }
 
-        /// In the app: brings in what Lock Screen sessions left, now and as more arrive, and tells the system each
-        /// folder is finished with. Runs for as long as the app does.
+        /// In the app: brings in what Lock Screen sessions left, now and as more arrive. A session can still be saving
+        /// when the app opens, so each folder is looked at again every few seconds and only released to the system
+        /// once it has been quiet for a while (`LockScreenFolders`). Runs for as long as the app does.
         @available(iOS 18.0, *)
         static func collect(refreshing library: ShotLibrary) async {
             guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
                 return
             }
-            for await update in LockedCameraCaptureManager.shared.sessionContentUpdates {
-                let folders: [URL]
-                switch update {
-                case .initial(let urls): folders = urls
-                case .added(let url): folders = [url]
-                case .removed: folders = []
-                @unknown default: folders = []
+            let folders = OSAllocatedUnfairLock(initialState: LockScreenFolders())
+            func sweep() async {
+                var found = 0
+                for folder in folders.withLock({ $0.pending }) {
+                    let merged = mergeLog(in: folder, into: .shared)
+                    let moved = moveFiles(from: folder, to: documents)
+                    folders.withLock { $0.record(folder, found: merged + moved, at: Date()) }
+                    found += merged + moved
                 }
-                for folder in folders {
-                    mergeLog(in: folder, into: .shared)
-                    moveFiles(from: folder, to: documents)
+                for folder in folders.withLock({ $0.takeFinished(at: Date()) }) {
                     try? await LockedCameraCaptureManager.shared.invalidateSessionContent(at: folder)
                 }
-                await library.showLatestSaved()  // the photos are in the log now: the thumbnail can show them
+                if found > 0 { await library.showLatestSaved() }  // the photos are in the log now
+            }
+            let recheck = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(5))
+                    if !folders.withLock({ $0.isEmpty }) { await sweep() }
+                }
+            }
+            defer { recheck.cancel() }
+            for await update in LockedCameraCaptureManager.shared.sessionContentUpdates {
+                switch update {
+                case .initial(let urls): for url in urls { folders.withLock { $0.record(url, at: Date()) } }
+                case .added(let url): folders.withLock { $0.record(url, at: Date()) }
+                case .removed(let url): folders.withLock { $0.forget(url) }
+                @unknown default: break
+                }
+                await sweep()
             }
         }
     #endif
