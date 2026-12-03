@@ -6,6 +6,10 @@ import SwiftUI
 struct ToolRowChip: View {
     let control: ToolRowControl
     let cam: CameraController
+    /// Opens the slider for a chip with more than two settings.
+    var openChoices: (ToolRowControl) -> Void = { _ in }
+    /// The finger's x across the screen, while it stays down after opening that slider.
+    var slideChoices: (CGFloat) -> Void = { _ in }
 
     var body: some View {
         switch control {
@@ -81,9 +85,10 @@ struct ToolRowChip: View {
         let type = cam.fileType
         return Chip(
             SettingsText.fileType(type), label: control.name, value: SettingsText.fileType(type), isOn: false,
-            compact: true
+            compact: true, onLongPress: { openChoices(control) }, onHoldDrag: slideChoices
         ) { cam.setFileType(Self.next(after: type)) }
-        .accessibilityHint("Steps through RAW, HEIC and RAW plus HEIC.")
+        .accessibilityHint("Steps through RAW, HEIC and RAW plus HEIC. Swipe up or down to choose.")
+        .accessibilityAdjustableAction(adjust)
     }
 
     /// ASP: steps 4:3, 3:2, 1:1, 16:9. Lit when it's not the full sensor.
@@ -94,8 +99,10 @@ struct ToolRowChip: View {
             ? SettingsText.aspectSpoken(shown) : "\(SettingsText.aspect(shown)). RAW keeps the full sensor."
         return Chip(
             SettingsText.aspect(shown), label: control.name, value: value, isOn: shown != .fourThree,
-            isDimmed: !cam.canChooseAspect, compact: true
+            isDimmed: !cam.canChooseAspect, compact: true, onLongPress: { openChoices(control) },
+            onHoldDrag: slideChoices
         ) { cam.setAspect(Self.next(after: cam.aspect)) }
+        .accessibilityAdjustableAction(adjust)
     }
 
     /// FLASH: a bolt and Off, Auto or On. Lit when it isn't off.
@@ -104,8 +111,9 @@ struct ToolRowChip: View {
         return Chip(
             "\u{26A1}\u{FE0E}\(setting.title)", label: control.name,
             value: cam.hasFlash ? setting.title : "\(setting.title). This lens has no flash.", isOn: setting != .off,
-            isDimmed: !cam.hasFlash, compact: true
+            isDimmed: !cam.hasFlash, compact: true, onLongPress: { openChoices(control) }, onHoldDrag: slideChoices
         ) { cam.setFlash(Self.next(after: setting)) }
+        .accessibilityAdjustableAction(adjust)
     }
 
     /// AE·L: whether exposure is held or adjustable while recording, which can't change during a recording.
@@ -132,8 +140,35 @@ struct ToolRowChip: View {
         ) { cam.setVideoLight(!on) }
     }
 
+    /// A swipe up or down on FILE, ASP or FLASH: the next or previous setting, stopping at either end.
+    private func adjust(_ direction: AccessibilityAdjustmentDirection) {
+        let step =
+            switch direction {
+            case .increment: 1
+            case .decrement: -1
+            @unknown default: 0
+            }
+        if let index = cam.choices(for: control)?.index(steppingBy: step) { cam.choose(index, for: control) }
+    }
+
     private static func next<T: CaseIterable & Equatable>(after value: T) -> T where T.AllCases.Index == Int {
         let all = T.allCases
         return all[((all.firstIndex(of: value) ?? 0) + 1) % all.count]
+    }
+}
+
+/// What the chips with more than two settings share between the slider and a VoiceOver swipe on the chip.
+extension CameraController {
+    func choices(for control: ToolRowControl) -> ToolRowChoices? {
+        ToolRowChoices(control: control, fileType: fileType, aspect: aspect, flash: flash)
+    }
+
+    func choose(_ index: Int, for control: ToolRowControl) {
+        switch control {
+        case .fileType: setFileType(PhotoFileType.allCases[index])
+        case .aspect: setAspect(AspectRatio.allCases[index])
+        case .flash: setFlash(FlashSetting.allCases[index])
+        default: break
+        }
     }
 }

@@ -6,6 +6,10 @@ import SwiftUI
 /// without it, is blank space the size of a chip, so the rest stays where it was.
 struct ToolRow: View {
     let cam: CameraController
+    /// The chip whose slider is open, and a count of touches on it so a slider in use stays open.
+    @State private var openControl: ToolRowControl?
+    @State private var touches = 0
+    @State private var sliderFrame = CGRect.zero
 
     var body: some View {
         let slots = cam.toolRow.slots(for: cam.captureMode)
@@ -18,15 +22,62 @@ struct ToolRow: View {
         }
         .frame(height: 44)
         .padding(.horizontal, 10)
+        .overlay(alignment: sliderSide(in: slots)) { sliderView(in: slots) }
+        .animation(.easeOut(duration: 0.15), value: openControl)
         .shownWhenReady(cam.isCameraReady)
     }
 
     @ViewBuilder
     private func slot(_ control: ToolRowControl?) -> some View {
         if let control, !control.needsGPU || cam.viewfinderRenderer != nil {
-            ToolRowChip(control: control, cam: cam)
+            ToolRowChip(control: control, cam: cam, openChoices: { openControl = $0 }, slideChoices: slide)
         } else {
             Color.clear.frame(width: 40, height: 26).accessibilityHidden(true)
+        }
+    }
+
+    private func sliderSide(in slots: ToolRowLayout.Slots) -> Alignment {
+        slots.firstIndex(of: openControl).map { $0 < 2 ? .topLeading : .topTrailing } ?? .top
+    }
+
+    /// Above the row, on the side of the chip it opened from. Closes itself a moment after the last touch, and when
+    /// its chip leaves the row or can't change.
+    @ViewBuilder
+    private func sliderView(in slots: ToolRowLayout.Slots) -> some View {
+        if let control = openControl, slots.contains(control),
+            let choices = cam.choices(for: control), canChange(control)
+        {
+            ToolRowSlider(choices: choices, onSelect: { cam.choose($0, for: control) }, onTouch: { touches += 1 })
+                .padding(.horizontal, 10)
+                .offset(y: -48)
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .global)
+                } action: {
+                    sliderFrame = $0
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .bottom)))
+                .task(id: touches) {
+                    try? await Task.sleep(for: .seconds(2.5))
+                    if !Task.isCancelled { openControl = nil }
+                }
+        }
+    }
+
+    /// A finger that stayed down after the long press, moving along the slider it opened.
+    private func slide(toX x: CGFloat) {
+        guard let control = openControl,
+            let choices = cam.choices(for: control),
+            let index = choices.index(atX: x, in: sliderFrame)
+        else { return }
+        touches += 1
+        if index != choices.selected { cam.choose(index, for: control) }
+    }
+
+    private func canChange(_ control: ToolRowControl) -> Bool {
+        switch control {
+        case .aspect: cam.canChooseAspect
+        case .flash: cam.hasFlash
+        default: true
         }
     }
 
