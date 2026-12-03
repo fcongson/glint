@@ -60,11 +60,16 @@ struct Chip: View {
     let isOn: Bool
     var isDimmed = false  // can't change now; `value` says why
     var compact = false
+    /// A long press, for a chip with more than two settings to choose between.
+    var onLongPress: (() -> Void)?
+    /// Where the finger is (across the screen) while it stays down after the long press, to slide along what it opened.
+    var onHoldDrag: ((CGFloat) -> Void)?
+    @State private var held = false
     let action: () -> Void
 
     init(
         _ title: String, label: String, value: String, isOn: Bool, isDimmed: Bool = false, compact: Bool = false,
-        action: @escaping () -> Void
+        onLongPress: (() -> Void)? = nil, onHoldDrag: ((CGFloat) -> Void)? = nil, action: @escaping () -> Void
     ) {
         self.title = title
         self.label = label
@@ -72,15 +77,41 @@ struct Chip: View {
         self.isOn = isOn
         self.isDimmed = isDimmed
         self.compact = compact
+        self.onLongPress = onLongPress
+        self.onHoldDrag = onHoldDrag
         self.action = action
     }
 
     var body: some View {
-        Button(action: action) { ChipLabel(title, compact: compact) }
-            .buttonStyle(ChipStyle(isOn: isOn, dimmed: isDimmed))
-            .disabled(isDimmed)
-            .accessibilityLabel(label)
-            .accessibilityValue(value)
+        Button {
+            // The hold already opened the slider; lifting the finger isn't also a tap.
+            if held { held = false } else { action() }
+        } label: {
+            ChipLabel(title, compact: compact)
+        }
+        .buttonStyle(ChipStyle(isOn: isOn, dimmed: isDimmed))
+        // A button takes the touch before a plain long-press modifier sees it, so this runs alongside it.
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.4)
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+                .onChanged { value in
+                    guard let onLongPress, case .second(true, let drag) = value else { return }
+                    if !held {
+                        held = true
+                        onLongPress()
+                    }
+                    if let drag { onHoldDrag?(drag.location.x) }
+                }
+        )
+        .task(id: held) {
+            // A hold whose finger slid off never reaches the button's tap, so don't swallow the next real one.
+            guard held else { return }
+            try? await Task.sleep(for: .seconds(1))
+            held = false
+        }
+        .disabled(isDimmed)
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
     }
 }
 
