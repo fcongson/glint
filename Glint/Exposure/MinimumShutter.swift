@@ -3,7 +3,7 @@ import Foundation
 /// SET's MIN SHUTTER: the slowest shutter speed the camera may choose for itself. Glint's RAW photo is one frame,
 /// so unlike the Camera app (which merges several) the shutter speed alone has to stop motion and shake.
 enum MinShutterSetting: String, Codable, CaseIterable, Sendable {
-    /// 1/(2 × the lens's 35 mm equivalent focal length).
+    /// 1/(2 × the lens's 35 mm equivalent focal length), eased on long lenses (`MinimumShutter.ruleFocalLength`).
     case auto
     /// One stop faster than `auto`.
     case faster
@@ -62,11 +62,22 @@ enum MinimumShutter {
         18 / tan(Double(fieldOfView) * .pi / 360)
     }
 
+    /// Past this focal length the rule grows more slowly than the lens does.
+    static let ruleKnee = 30.0
+    static let ruleExponent = 0.7
+
+    /// The focal length the rule is applied to. Linear up to `ruleKnee`; beyond it, a longer lens asks for a
+    /// faster shutter by less than its magnification, because the tele lenses' stabilization is no worse than the
+    /// main camera's and the full rule costs ISO that the smaller aperture has already taken.
+    static func ruleFocalLength(_ focalLength: Double) -> Double {
+        focalLength <= ruleKnee ? focalLength : ruleKnee * pow(focalLength / ruleKnee, ruleExponent)
+    }
+
     /// The slowest shutter as 1/x seconds, on one of `ExposureScale`'s standard speeds. Only Auto follows movement:
     /// `motionStops` (see `MotionShutter`) moves it from the focal-length rule, positive being faster.
     static func denominator(_ setting: MinShutterSetting, focalLength: Double, motionStops: Double = 0) -> Double {
         if let fixed = setting.fixedDenominator { return fixed }
-        let rule = 2 * focalLength
+        let rule = 2 * ruleFocalLength(focalLength)
         if setting == .faster { return ExposureScale.nearestShutter(rule * 2) }
         let stops = min(max(motionStops, MotionShutter.slowestStops), MotionShutter.fastestStops)
         return ExposureScale.nearestShutter(rule * pow(2, stops))
