@@ -11,9 +11,24 @@ struct MinimumShutterTests {
     @Test func autoIsOneOverTwiceTheFocalLengthOnAStandardSpeed() {
         #expect(MinimumShutter.denominator(.auto, focalLength: wide12) == 50)
         #expect(MinimumShutter.denominator(.auto, focalLength: wide15) == 50)
-        #expect(MinimumShutter.denominator(.auto, focalLength: tele12) == 125)
-        #expect(MinimumShutter.denominator(.auto, focalLength: tele15) == 160)
         #expect(MinimumShutter.denominator(.auto, focalLength: ultraWide) == 25)
+    }
+
+    @Test func longLensesAskForLessThanTheirFullMagnification() {
+        #expect(MinimumShutter.denominator(.auto, focalLength: tele12) == 100)
+        #expect(MinimumShutter.denominator(.auto, focalLength: tele15) == 125)
+        #expect(MinimumShutter.ruleFocalLength(MinimumShutter.ruleKnee) == MinimumShutter.ruleKnee)
+        #expect(MinimumShutter.ruleFocalLength(tele15) > MinimumShutter.ruleFocalLength(tele12))
+        #expect(MinimumShutter.ruleFocalLength(tele15) < tele15)
+    }
+
+    @Test func aLongerLensNeverGetsASlowerShutter() {
+        var previous = 0.0
+        for focalLength in stride(from: 10.0, through: 120.0, by: 1.0) {
+            let denominator = MinimumShutter.denominator(.auto, focalLength: focalLength)
+            #expect(denominator >= previous)
+            previous = denominator
+        }
     }
 
     @Test func roundingGoesToTheNearestStandardSpeed() {
@@ -25,8 +40,8 @@ struct MinimumShutterTests {
     }
 
     @Test func fasterIsOneStopQuickerThanAuto() {
-        #expect(MinimumShutter.denominator(.faster, focalLength: tele15) == 320)  // 308 → 320
-        #expect(MinimumShutter.denominator(.faster, focalLength: tele12) == 250)
+        #expect(MinimumShutter.denominator(.faster, focalLength: tele15) == 250)  // 233 → 250
+        #expect(MinimumShutter.denominator(.faster, focalLength: tele12) == 200)
         #expect(MinimumShutter.denominator(.faster, focalLength: wide12) == 100)
     }
 
@@ -61,7 +76,7 @@ struct MinimumShutterTests {
     }
 
     @Test func theCeilingIsTheMinimumShutterInSeconds() {
-        #expect(ceiling(.auto, f: tele15) == 1.0 / 160)
+        #expect(ceiling(.auto, f: tele15) == 1.0 / 125)
         #expect(ceiling(.s500, f: wide12) == 1.0 / 500)
     }
 
