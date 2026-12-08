@@ -110,4 +110,12 @@ struct PhotoInfoTests {
         #expect(info.pixelWidth == nil)
         #expect(info.pixelHeight == nil)
     }
+
+    @Test func aCroppedPhotoHasTheLongerFocalLength() {
+        let info = PhotoInfo(
+            metadata: metadata([kCGImagePropertyExifFocalLenIn35mmFilm: NSNumber(value: 24)]), format: .heic,
+            whiteBalance: .auto, fileBytes: 0)
+        let saved = info.saved(pixelWidth: 2016, pixelHeight: 1512, crop: CentreCrop(factor: 2), fileBytes: 1)
+        #expect(saved.focalLength35mm == 48)
+    }
 }

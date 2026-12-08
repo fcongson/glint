@@ -34,24 +34,27 @@ struct PhotoProcessor: Sendable {
         var developTime = 0.0
         if photo.needsDevelopment {
             let t0 = CFAbsoluteTimeGetCurrent()
-            heic = await developer.develop(photo.data, aspect: photo.aspect)
+            heic = await developer.develop(photo.data, aspect: photo.aspect, crop: photo.crop)
             if let heic {
-                let size = Self.savedSize(width: info.pixelWidth, height: info.pixelHeight, aspect: photo.aspect)
+                let size = Self.savedSize(
+                    width: info.pixelWidth, height: info.pixelHeight, aspect: photo.aspect, crop: photo.crop)
                 info = info.saved(
-                    pixelWidth: size?.width, pixelHeight: size?.height,
+                    pixelWidth: size?.width, pixelHeight: size?.height, crop: photo.crop,
                     fileBytes: photo.keepsDNG ? info.fileBytes + heic.count : heic.count)
             } else {
                 report(photo.keepsDNG ? "Develop failed, saving DNG only" : "Develop failed, saving DNG")
             }
             developTime = CFAbsoluteTimeGetCurrent() - t0
-        } else if !photo.keepsDNG, !photo.aspect.isFullSensor {
+        } else if !photo.keepsDNG, !photo.aspect.isFullSensor || photo.crop != .whole {
             // The camera's own HEIC, from a lens that offers no Bayer RAW: cropped the same way a developed one is.
-            if let cropped = await developer.crop(photo.data, aspect: photo.aspect) {
+            if let cropped = await developer.crop(photo.data, aspect: photo.aspect, crop: photo.crop) {
                 heic = cropped
-                let size = Self.savedSize(width: info.pixelWidth, height: info.pixelHeight, aspect: photo.aspect)
-                info = info.saved(pixelWidth: size?.width, pixelHeight: size?.height, fileBytes: cropped.count)
+                let size = Self.savedSize(
+                    width: info.pixelWidth, height: info.pixelHeight, aspect: photo.aspect, crop: photo.crop)
+                info = info.saved(
+                    pixelWidth: size?.width, pixelHeight: size?.height, crop: photo.crop, fileBytes: cropped.count)
             } else {
-                report("Couldn't crop to the chosen aspect, saving the full frame")
+                report("Couldn't crop the photo, saving the full frame")
             }
         }
         // Saving doesn't hold up the review image.
@@ -78,10 +81,13 @@ struct PhotoProcessor: Sendable {
         return Result(review: review, info: info, developTime: developTime, renderTime: CFAbsoluteTimeGetCurrent() - t0)
     }
 
-    /// The pixel size after cropping to `aspect`, from the capture's size.
-    static func savedSize(width: Int?, height: Int?, aspect: AspectRatio) -> (width: Int, height: Int)? {
+    /// The pixel size after the lens's crop and then `aspect`'s, from the capture's size.
+    static func savedSize(width: Int?, height: Int?, aspect: AspectRatio, crop: CentreCrop = .whole) -> (
+        width: Int, height: Int
+    )? {
         guard let width, let height else { return nil }
-        let crop = aspect.cropRect(in: CGSize(width: width, height: height)).integral
-        return (Int(crop.width), Int(crop.height))
+        let lens = crop.rect(in: CGSize(width: width, height: height))
+        let kept = aspect.cropRect(in: lens.size).integral
+        return (Int(kept.width), Int(kept.height))
     }
 }

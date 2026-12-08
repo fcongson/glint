@@ -16,7 +16,8 @@ extension CaptureSession {
         if plan.fellBackFromRAW(fileType: fileType) { emit.yield(.status("Bayer RAW unavailable, saving HEIC")) }
         let id = settings.uniqueID
         let delegate = PhotoCaptureDelegate(
-            whiteBalance: whiteBalance, requestedAt: requestedAt, plan: plan, aspect: aspect, emit: emit,
+            whiteBalance: whiteBalance, requestedAt: requestedAt, plan: plan, aspect: aspect, crop: lensCrop,
+            emit: emit,
             finished: { [weak self] in
                 self?.enqueue {
                     $0.photoDelegates[id] = nil

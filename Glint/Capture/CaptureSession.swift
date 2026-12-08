@@ -29,8 +29,9 @@ actor CaptureSession {
     let analyzer: FrameAnalyzer  // histogram and the GPU viewfinder, from one video data output
     let faceDetector: FaceDetector  // for VoiceOver; its output is attached only while that's running
     var device: AVCaptureDevice?
-    private var videoInput: AVCaptureDeviceInput?
-    private var lensDevices: [String: AVCaptureDevice] = [:]
+    var videoInput: AVCaptureDeviceInput?
+    var lensDevices: [String: AVCaptureDevice] = [:]
+    var lensCrop = CentreCrop.whole  // the active lens's
     var wbTint: Float = 0
     var rotationCoordinator: AVCaptureDevice.RotationCoordinator?  // the preview's rotation
     let orientation: CaptureOrientationSensor  // the saved files' rotation, see `applyCaptureRotation`
@@ -151,7 +152,7 @@ actor CaptureSession {
             // Whether Bayer RAW on this lens supports it isn't documented, so say once in debug builds.
             emit.yield(.debug("Responsive capture \(photoOutput.isResponsiveCaptureEnabled ? "on" : "not supported")"))
         #endif
-        emit.yield(.device(.ready(lenses: lenses, device: info)))
+        emit.yield(.device(.ready(lenses: Lens.addingCrop(to: lenses, mainID: wide.uniqueID), device: info)))
         emit.yield(.device(.videoCapabilities(videoCapabilities(wide))))
     }
 
@@ -288,7 +289,8 @@ actor CaptureSession {
         faceDetector.selectFaces()
         applyVideoLight()
         return DeviceInfo(
-            lensID: d.uniqueID, minISO: d.activeFormat.minISO, maxISO: d.activeFormat.maxISO,
+            lensID: Lens.id(deviceID: d.uniqueID, crop: lensCrop), minISO: d.activeFormat.minISO,
+            maxISO: d.activeFormat.maxISO,
             aperture: d.lensAperture, hasFlash: d.hasFlash, hasTorch: d.hasTorch)
     }
 
@@ -324,34 +326,5 @@ actor CaptureSession {
                 raisedMaxFrameDuration = false
             }
         }
-    }
-
-    // MARK: Lens switching
-
-    /// Emits `.lensChanged` once the new lens is live. The new device starts in auto.
-    func switchLens(to lensID: String) {
-        guard let newDev = lensDevices[lensID], newDev != device,
-            let newInput = try? AVCaptureDeviceInput(device: newDev)
-        else { return }
-        session.beginConfiguration()
-        if let old = videoInput { session.removeInput(old) }
-        if session.canAddInput(newInput) {
-            session.addInput(newInput)
-            videoInput = newInput
-            device = newDev
-        } else if let old = videoInput {
-            session.addInput(old)  // roll back
-        }
-        updateResponsiveCapture()
-        setConnections()  // the new input's connections, set before the commit so they don't wait after it
-        session.commitConfiguration()
-        restoreAfterReconfiguration()
-
-        guard let current = device else { return }
-        if isVideo { configureVideoFormat(current) }  // each lens has its own formats
-        let info = applyDeviceSettings(current)
-        updateRotationCoordinator()
-        emit.yield(.device(.videoCapabilities(videoCapabilities(current))))
-        emit.yield(.device(.lensChanged(info)))
     }
 }

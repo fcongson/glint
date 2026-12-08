@@ -16,7 +16,7 @@ struct ToolRow: View {
         HStack(spacing: 0) {
             HStack(spacing: 6) { ForEach(0..<2, id: \.self) { slot(slots[$0]) } }
             Spacer(minLength: 6)
-            if cam.lenses.count > 1 { lensPicker }
+            if cam.offeredLenses.count > 1 { lensPicker }
             Spacer(minLength: 6)
             HStack(spacing: 6) { ForEach(2..<4, id: \.self) { slot(slots[$0]) } }
         }
@@ -84,7 +84,7 @@ struct ToolRow: View {
     /// The lenses as one segmented control.
     private var lensPicker: some View {
         HStack(spacing: 2) {
-            ForEach(cam.lenses) { lens in
+            ForEach(cam.offeredLenses) { lens in
                 Button {
                     cam.switchLens(to: lens)
                 } label: {

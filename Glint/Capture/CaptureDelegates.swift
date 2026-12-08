@@ -11,24 +11,26 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
     private let requestedAt: CFAbsoluteTime
     private let plan: CapturePlan
     private let aspect: AspectRatio
+    private let crop: CentreCrop
     private let emit: AsyncStream<CaptureEvent>.Continuation
     private let finished: @Sendable () -> Void
 
     init(
         whiteBalance: WhiteBalanceSetting, requestedAt: CFAbsoluteTime, plan: CapturePlan, aspect: AspectRatio,
-        emit: AsyncStream<CaptureEvent>.Continuation, finished: @escaping @Sendable () -> Void
+        crop: CentreCrop, emit: AsyncStream<CaptureEvent>.Continuation, finished: @escaping @Sendable () -> Void
     ) {
         self.whiteBalance = whiteBalance
         self.requestedAt = requestedAt
         self.plan = plan
         self.aspect = aspect
+        self.crop = crop
         self.emit = emit
         self.finished = finished
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         if let error { emit.yield(.status("Capture error: \(error.localizedDescription)")); return }
-        if let preview = Self.previewImage(of: photo) {
+        if let preview = Self.previewImage(of: photo, crop: crop) {
             emit.yield(.photo(.preview(preview, requestedAt: requestedAt)))
         }
         guard let data = photo.fileDataRepresentation() else { return }
@@ -41,13 +43,15 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
                     CapturedPhoto(
                         data: data, captureID: photo.resolvedSettings.uniqueID, info: info, requestedAt: requestedAt,
                         needsDevelopment: plan.needsDevelopment(isRawPhoto: photo.isRawPhoto),
-                        keepsDNG: plan.keepsDNG(isRawPhoto: photo.isRawPhoto), aspect: aspect))))
+                        keepsDNG: plan.keepsDNG(isRawPhoto: photo.isRawPhoto), aspect: aspect, crop: crop))))
     }
 
     /// The capture's preview image, upright. Its pixels are as the sensor saw them; the photo's orientation tag
     /// (set from the capture rotation) says which way up.
-    private static func previewImage(of photo: AVCapturePhoto) -> UIImage? {
-        guard let cg = photo.previewCGImageRepresentation() else { return nil }
+    private static func previewImage(of photo: AVCapturePhoto, crop: CentreCrop) -> UIImage? {
+        guard let full = photo.previewCGImageRepresentation(),
+            let cg = full.cropping(to: crop.rect(in: CGSize(width: full.width, height: full.height)).integral)
+        else { return nil }
         let raw = (photo.metadata[kCGImagePropertyOrientation as String] as? NSNumber)?.uint32Value
         let orientation = raw.flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
         return UIImage(cgImage: cg, scale: 1, orientation: UIImage.Orientation(orientation))

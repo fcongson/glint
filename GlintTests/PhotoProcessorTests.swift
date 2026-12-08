@@ -57,6 +57,32 @@ struct CameraHEICCropTests {
         #expect(try size(of: cropped) == (1200, 1200))
     }
 
+    @Test func aLensCropKeepsTheMiddleOfTheFrame() throws {
+        let source = try heic(width: 1600, height: 1200)
+        let cropped = try #require(
+            ReviewImageRenderer().cropHEIC(source, aspect: .fourThree, crop: CentreCrop(factor: 2)))
+        #expect(try size(of: cropped) == (800, 600))
+    }
+
+    @Test func aCroppedPhotosMetadataSaysSo() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let blank = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 48), format: format).image { _ in }
+        let source = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(source as CFMutableData, "public.jpeg" as CFString, 1, nil))
+        let exif = [kCGImagePropertyExifFocalLenIn35mmFilm: 24]
+        CGImageDestinationAddImage(
+            destination, try #require(blank.cgImage), [kCGImagePropertyExifDictionary: exif] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let properties = ReviewImageRenderer.developedProperties(
+            from: source as Data, width: 32, height: 24, crop: CentreCrop(factor: 2))
+        let saved = try #require(properties[kCGImagePropertyExifDictionary] as? [CFString: Any])
+        #expect(saved[kCGImagePropertyExifFocalLenIn35mmFilm] as? Int == 48)
+        #expect(saved[kCGImagePropertyExifDigitalZoomRatio] as? Double == 2)
+    }
+
     @Test func theFullSensorIsLeftAlone() throws {
         #expect(ReviewImageRenderer().cropHEIC(try heic(width: 1600, height: 1200), aspect: .fourThree) == nil)
     }

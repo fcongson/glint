@@ -18,18 +18,18 @@ enum Magnification: Int, CaseIterable, Sendable {
         }
     }
 
-    var title: String {
-        switch self {
-        case .actual: "1:1"
-        case .double: "2:1"
-        }
-    }
+    /// Screen pixels per pixel of the picture. A lens's crop has fewer pixels, so it's punched in that much further,
+    /// to show the subject as large as on the whole frame.
+    private func ratio(_ crop: CentreCrop) -> Int { Int(Double(factor) * crop.factor) }
+
+    func title(_ crop: CentreCrop) -> String { "\(ratio(crop)):1" }
 
     /// For VoiceOver, which reads "1:1" as a ratio.
-    var spoken: String {
-        switch self {
-        case .actual: "actual pixels"
-        case .double: "double"
+    func spoken(_ crop: CentreCrop) -> String {
+        switch ratio(crop) {
+        case 1: "actual pixels"
+        case 2: "double"
+        default: "\(ratio(crop)) times"
         }
     }
 
@@ -43,9 +43,11 @@ struct Magnifier: Equatable, Sendable {
 
     /// How much bigger than the fitted picture the view is drawn: 1:1 is however many frame pixels fit across one
     /// screen pixel of the fitted picture.
-    static func zoom(for magnification: Magnification, uprightFrameWidth: Int, pictureWidthOnScreen: Float) -> Float {
+    static func zoom(
+        for magnification: Magnification, uprightFrameWidth: Int, pictureWidthOnScreen: Float, crop: CentreCrop = .whole
+    ) -> Float {
         guard pictureWidthOnScreen > 0 else { return 1 }
-        return max(1, Float(uprightFrameWidth) / pictureWidthOnScreen) * magnification.factor
+        return max(1, Float(uprightFrameWidth) / pictureWidthOnScreen) * magnification.factor * Float(crop.factor)
     }
 
     /// The centre of the magnified region in picture coordinates (0…1 of the fitted picture), kept far enough
@@ -70,6 +72,7 @@ struct ViewfinderSettings: Equatable, Sendable {
     var magnifier: Magnifier?
     var zebras: ZebraLevel?
     var zebraWhite = 255  // where clipped white sits in the frames (from the histogram), for zebra levels
+    var crop = CentreCrop.whole  // what the lens keeps of each frame
 
     /// Peaking, AF squares and magnifying need full-resolution frames; zebras alone are happy with screen-sized ones.
     var needsFullResolution: Bool { outlines || focusAreas || magnifier != nil }

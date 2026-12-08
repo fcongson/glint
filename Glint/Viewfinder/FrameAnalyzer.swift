@@ -59,6 +59,13 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if let whiteKey { whiteLevels.save(white, for: whiteKey) }
     }
 
+    private let crop = OSAllocatedUnfairLock(initialState: CentreCrop.whole)
+
+    /// What the lens keeps of each frame, so the histogram counts only what will be in the photo.
+    func setCrop(_ new: CentreCrop) {
+        crop.withLock { $0 = new }
+    }
+
     init(
         histogram: @escaping @Sendable (Histogram) -> Void, bodies: @escaping @Sendable ([SubjectCandidate]) -> Void,
         motion: @escaping @Sendable (Double) -> Void, renderer: ViewfinderRenderer?
@@ -149,7 +156,10 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
             let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer)
         else { return }
         followWhiteKey()
-        if doHistogram, let histogram = Histogram(lumaOf: pixelBuffer, rgb: current.histogram && current.histogramRGB) {
+        if doHistogram,
+            let histogram = Histogram(
+                lumaOf: pixelBuffer, rgb: current.histogram && current.histogramRGB, crop: crop.withLock { $0 })
+        {
             lastHistogram = t
             if let white = histogram.whiteLevel { learnWhite(white) }
             if current.histogram { publishHistogram(histogram) }
@@ -164,6 +174,7 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         }
         if doViewfinder, var settings = current.viewfinder {
             settings.zebraWhite = whiteLevel
+            settings.crop = crop.withLock { $0 }
             renderer?.render(pixelBuffer, settings: settings)
         }
     }

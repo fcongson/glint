@@ -44,7 +44,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
     private let device: any MTLDevice
     private let commandQueue: any MTLCommandQueue
-    private let textureCache: CVMetalTextureCache
+    private let framePlanes: FramePlanes
     private let downscalePipeline: any MTLComputePipelineState
     private let blurPipeline: any MTLComputePipelineState
     private let responsePipeline: any MTLComputePipelineState
@@ -100,10 +100,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
     init(device: any MTLDevice) throws {
         guard let queue = device.makeCommandQueue() else { throw SetupError.unavailable }
-        var cache: CVMetalTextureCache?
-        guard CVMetalTextureCacheCreate(nil, nil, device, nil, &cache) == kCVReturnSuccess, let cache else {
-            throw SetupError.unavailable
-        }
+        guard let planes = FramePlanes(device: device) else { throw SetupError.unavailable }
         let library = try device.makeDefaultLibrary(bundle: Bundle(for: ViewfinderRenderer.self))
         func function(_ name: String) throws -> any MTLFunction {
             guard let f = library.makeFunction(name: name) else { throw SetupError.unavailable }
@@ -116,7 +113,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
         self.device = device
         commandQueue = queue
-        textureCache = cache
+        framePlanes = planes
         downscalePipeline = try device.makeComputePipelineState(function: try function("peakingDownscale"))
         blurPipeline = try device.makeComputePipelineState(function: try function("peakingBlur"))
         responsePipeline = try device.makeComputePipelineState(function: try function("peakingResponse"))
@@ -169,7 +166,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     func releaseWorkspace() {
         work = nil
         pooled = nil
-        CVMetalTextureCacheFlush(textureCache, 0)
+        framePlanes.release()
     }
 
     // MARK: Rendering
@@ -181,7 +178,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let outlines = outlines(for: settings)
         if outlines.shown { prepare(settings.sensitivity, mode: settings.mode) }
         inFlight.wait()
-        guard let commandBuffer = commandQueue.makeCommandBuffer(), let frame = frame(pixelBuffer, target: target)
+        guard let commandBuffer = commandQueue.makeCommandBuffer(),
+            let frame = frame(pixelBuffer, target: target, crop: settings.crop, on: commandBuffer)
         else {
             inFlight.signal()
             return
@@ -229,18 +227,19 @@ final class ViewfinderRenderer: @unchecked Sendable {
     }
 
     /// The frame's planes as textures, the workspace for its size, and this frame's slot in the buffer ring.
-    private func frame(_ pixelBuffer: CVPixelBuffer, target: (layer: CAMetalLayer, size: CGSize)) -> CurrentFrame? {
-        guard let luma = texture(pixelBuffer, plane: 0, format: .r8Unorm),
-            let chroma = texture(pixelBuffer, plane: 1, format: .rg8Unorm),
-            let lumaTexture = CVMetalTextureGetTexture(luma), let chromaTexture = CVMetalTextureGetTexture(chroma),
-            let work = workspace(width: lumaTexture.width, height: lumaTexture.height)
+    private func frame(
+        _ pixelBuffer: CVPixelBuffer, target: (layer: CAMetalLayer, size: CGSize), crop: CentreCrop,
+        on commandBuffer: any MTLCommandBuffer
+    ) -> CurrentFrame? {
+        guard let planes = framePlanes.planes(of: pixelBuffer, crop: crop, on: commandBuffer),
+            let work = workspace(width: planes.luma.width, height: planes.luma.height)
         else { return nil }
         let partials = work.partials[slot], verdicts = work.verdicts[slot]
         slot = (slot + 1) % work.partials.count
         let scale = Self.fitScale(
-            frameWidth: lumaTexture.width, frameHeight: lumaTexture.height, viewSize: target.size)
+            frameWidth: planes.luma.width, frameHeight: planes.luma.height, viewSize: target.size)
         return CurrentFrame(
-            layer: target.layer, textures: [luma, chroma], luma: lumaTexture, chroma: chromaTexture, work: work,
+            layer: target.layer, textures: planes.retained, luma: planes.luma, chroma: planes.chroma, work: work,
             partials: partials, verdicts: verdicts, scale: scale, matrix: Self.matrix(for: pixelBuffer),
             pictureWidthOnScreen: Float(target.size.width) * scale.x)
     }
@@ -302,7 +301,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         if let magnifier = settings.magnifier {
             let zoom = Magnifier.zoom(
                 for: magnifier.magnification, uprightFrameWidth: frame.luma.height,
-                pictureWidthOnScreen: frame.pictureWidthOnScreen)
+                pictureWidthOnScreen: frame.pictureWidthOnScreen, crop: settings.crop)
             let centre = Magnifier.pictureCenter(viewCenter: magnifier.center, scale: frame.scale, zoom: zoom)
             magnify = SIMD4(centre.x, centre.y, zoom, 0)
         }
@@ -437,16 +436,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
         encoder.endEncoding()
     }
 
-    private func texture(_ pixelBuffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat) -> CVMetalTexture? {
-        guard CVPixelBufferGetPlaneCount(pixelBuffer) > plane else { return nil }
-        var texture: CVMetalTexture?
-        let status = CVMetalTextureCacheCreateTextureFromImage(
-            nil, textureCache, pixelBuffer, nil, format,
-            CVPixelBufferGetWidthOfPlane(pixelBuffer, plane), CVPixelBufferGetHeightOfPlane(pixelBuffer, plane),
-            plane, &texture)
-        return status == kCVReturnSuccess ? texture : nil
-    }
-
     private func workspace(width: Int, height: Int) -> Work? {
         if let work, work.frameWidth == width, work.frameHeight == height { return work }
         let factor = Self.scale(width: width, height: height)
@@ -566,15 +555,14 @@ final class ViewfinderRenderer: @unchecked Sendable {
 
     /// Runs steps 1–4 on a frame, as standard peaking at `sensitivity`, and waits for the result.
     func analyse(_ pixelBuffer: CVPixelBuffer, sensitivity: PeakingSensitivity) -> Analysis? {
-        guard let luma = texture(pixelBuffer, plane: 0, format: .r8Unorm),
-            let lumaTexture = CVMetalTextureGetTexture(luma),
-            let work = workspace(width: lumaTexture.width, height: lumaTexture.height),
-            let commandBuffer = commandQueue.makeCommandBuffer()
+        guard let commandBuffer = commandQueue.makeCommandBuffer(),
+            let planes = framePlanes.planes(of: pixelBuffer, crop: .whole, on: commandBuffer),
+            let work = workspace(width: planes.luma.width, height: planes.luma.height)
         else { return nil }
         encodeAnalysis(
             commandBuffer,
             AnalysisInput(
-                luma: lumaTexture, work: work, partials: work.partials[0], cutoff: sensitivity.sharpness,
+                luma: planes.luma, work: work, partials: work.partials[0], cutoff: sensitivity.sharpness,
                 verdicts: work.verdicts[0], sweep: .off))
 
         // Copy the private mask texture somewhere readable.
@@ -588,7 +576,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             destinationBytesPerRow: w, destinationBytesPerImage: w * h)
         blit.endEncoding()
         commandBuffer.commit()
-        commandBuffer.waitUntilCompleted()
+        withExtendedLifetime(planes) { commandBuffer.waitUntilCompleted() }
 
         let bytes = readback.contents().bindMemory(to: UInt8.self, capacity: w * h)
         return Analysis(width: w, height: h, mask: Array(UnsafeBufferPointer(start: bytes, count: w * h)))
