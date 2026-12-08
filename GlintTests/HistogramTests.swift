@@ -29,6 +29,13 @@ struct HistogramTests {
         #expect(!h.clipsShadows)
     }
 
+    @Test func aLensCropCountsOnlyTheMiddle() throws {
+        let framed = try pixelBuffer { x, y in (16..<48).contains(x) && (16..<48).contains(y) ? 128 : 255 }
+        let h = try #require(Histogram(lumaOf: framed, crop: CentreCrop(factor: 2)))
+        #expect(h.bins.filter { $0 > 0 }.count == 1)
+        #expect(!h.clipsHighlights)
+    }
+
     @Test func allWhiteClipsHighlights() throws {
         let h = try #require(Histogram(lumaOf: pixelBuffer { _, _ in 255 }))
         #expect(h.clipsHighlights)

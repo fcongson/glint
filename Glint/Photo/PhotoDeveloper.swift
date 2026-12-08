@@ -14,12 +14,12 @@ actor PhotoDeveloper {
         self.renderer = renderer
     }
 
-    func develop(_ dng: Data, aspect: AspectRatio) -> Data? {
-        renderer.developHEIC(from: dng, aspect: aspect)
+    func develop(_ dng: Data, aspect: AspectRatio, crop: CentreCrop) -> Data? {
+        renderer.developHEIC(from: dng, aspect: aspect, crop: crop)
     }
 
-    func crop(_ heic: Data, aspect: AspectRatio) -> Data? {
-        renderer.cropHEIC(heic, aspect: aspect)
+    func crop(_ heic: Data, aspect: AspectRatio, crop: CentreCrop) -> Data? {
+        renderer.cropHEIC(heic, aspect: aspect, crop: crop)
     }
 
     /// The review image for a saved photo's data, in the form a `Shot` keeps.

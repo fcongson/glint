@@ -23,6 +23,8 @@ struct CapturedPhoto: Sendable {
     let keepsDNG: Bool
     /// The crop for the developed HEIC. The DNG keeps the full sensor.
     let aspect: AspectRatio
+    /// The lens's crop, applied to the HEIC before `aspect`.
+    let crop: CentreCrop
 }
 
 /// Everything the capture session reports back, delivered in order on `CaptureSession.events`. Grouped by what

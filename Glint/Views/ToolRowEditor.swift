@@ -86,7 +86,7 @@ struct ToolRowEditor: View {
         HStack(spacing: 6) {
             slotButton(0)
             slotButton(1)
-            Text(cam.lenses.count > 1 ? cam.lenses.map(\.label).joined(separator: "  ") : "lenses")
+            Text(cam.offeredLenses.count > 1 ? cam.offeredLenses.map(\.label).joined(separator: "  ") : "lenses")
                 .glintFont(size: 11, weight: .semibold)
                 .foregroundStyle(Color.white.opacity(0.35))
                 .lineLimit(1)

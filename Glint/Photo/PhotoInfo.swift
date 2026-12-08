@@ -21,7 +21,7 @@ struct PhotoInfo: Sendable {
     let iso: Int?
     let exposureSeconds: Double?
     let fNumber: Double?
-    let focalLength35mm: Int?  // millimetres, 35mm-equivalent
+    private(set) var focalLength35mm: Int?  // millimetres, 35mm-equivalent
     let exposureBias: Double?  // EV
     let capturedAt: Date?
     let cameraModel: String?  // make and model, e.g. "Apple iPhone 15 Pro"
@@ -61,8 +61,9 @@ struct PhotoInfo: Sendable {
 
     /// The same info for the file actually saved, when it differs from the capture: a cropped HEIC is smaller
     /// than the sensor, and a developed HEIC is a different size on disk from the DNG it came from.
-    func saved(pixelWidth: Int?, pixelHeight: Int?, fileBytes: Int) -> PhotoInfo {
+    func saved(pixelWidth: Int?, pixelHeight: Int?, crop: CentreCrop = .whole, fileBytes: Int) -> PhotoInfo {
         var info = self
+        info.focalLength35mm = focalLength35mm.map { Int((Double($0) * crop.factor).rounded()) }
         info.pixelWidth = pixelWidth
         info.pixelHeight = pixelHeight
         info.fileBytes = fileBytes

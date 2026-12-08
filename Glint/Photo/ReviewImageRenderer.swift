@@ -16,8 +16,8 @@ struct ReviewImageRenderer: @unchecked Sendable {
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
 
     /// Develops a Bayer DNG at full resolution into HEIC data, with the optional enhancements switched off so the
-    /// result looks like the RAW itself, cropped to `aspect`. Slow; run off the main actor.
-    func developHEIC(from dng: Data, aspect: AspectRatio) -> Data? {
+    /// result looks like the RAW itself, cut to the lens's `crop` and then to `aspect`. Slow; run off the main actor.
+    func developHEIC(from dng: Data, aspect: AspectRatio, crop: CentreCrop = .whole) -> Data? {
         guard let filter = CIRAWFilter(imageData: dng, identifierHint: "com.adobe.raw-image") else { return nil }
         filter.luminanceNoiseReductionAmount = 0
         filter.colorNoiseReductionAmount = 0
@@ -28,27 +28,31 @@ struct ReviewImageRenderer: @unchecked Sendable {
         filter.boostAmount = 0
         filter.boostShadowAmount = 0
         guard let image = filter.outputImage else { return nil }
-        return encodeHEIC(image, aspect: aspect, metadataFrom: dng)
+        return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: dng)
     }
 
     /// The camera's own HEIC (what's saved when Bayer RAW isn't offered, on some lenses) cropped to `aspect`, which
     /// would otherwise ignore the ASPECT setting. Nil when it can't be decoded; the caller keeps the original.
-    func cropHEIC(_ heic: Data, aspect: AspectRatio) -> Data? {
-        guard !aspect.isFullSensor,
+    func cropHEIC(_ heic: Data, aspect: AspectRatio, crop: CentreCrop = .whole) -> Data? {
+        guard !aspect.isFullSensor || crop != .whole,
             let image = CIImage(data: heic, options: [.applyOrientationProperty: true])
         else { return nil }
-        return encodeHEIC(image, aspect: aspect, metadataFrom: heic)
+        return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: heic)
     }
 
-    /// Crops an upright image to `aspect` and writes it as HEIC carrying `metadataFrom`'s metadata.
-    private func encodeHEIC(_ developed: CIImage, aspect: AspectRatio, metadataFrom dng: Data) -> Data? {
+    /// Crops an upright image and writes it as HEIC carrying `metadataFrom`'s metadata.
+    private func encodeHEIC(_ developed: CIImage, aspect: AspectRatio, crop: CentreCrop, metadataFrom dng: Data)
+        -> Data?
+    {
         var image = developed
         guard let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) else { return nil }
-        if !aspect.isFullSensor {
+        if !aspect.isFullSensor || crop != .whole {
             // The image is already upright, so the crop's long side is the image's long side.
             let extent = image.extent
-            let crop = aspect.cropRect(in: extent.size).offsetBy(dx: extent.minX, dy: extent.minY).integral
-            image = image.cropped(to: crop).transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+            let lens = crop.rect(in: extent.size)
+            let framed = aspect.isFullSensor ? CGRect(origin: .zero, size: lens.size) : aspect.cropRect(in: lens.size)
+            let kept = framed.offsetBy(dx: extent.minX + lens.minX, dy: extent.minY + lens.minY).integral
+            image = image.cropped(to: kept).transformed(by: CGAffineTransform(translationX: -kept.minX, y: -kept.minY))
         }
         guard let cgImage = ciContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: colorSpace)
         else { return nil }
@@ -61,14 +65,17 @@ struct ReviewImageRenderer: @unchecked Sendable {
         else { return nil }
         CGImageDestinationAddImage(
             destination, cgImage,
-            Self.developedProperties(from: dng, width: cgImage.width, height: cgImage.height) as CFDictionary)
+            Self.developedProperties(from: dng, width: cgImage.width, height: cgImage.height, crop: crop)
+                as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return output as Data
     }
 
     /// The DNG's metadata, adjusted for a developed image: the pixels are already upright (orientation 1) and may be
     /// cropped (new dimensions), and the DNG-only fields don't apply.
-    static func developedProperties(from dng: Data, width: Int, height: Int) -> [CFString: Any] {
+    static func developedProperties(from dng: Data, width: Int, height: Int, crop: CentreCrop = .whole)
+        -> [CFString: Any]
+    {
         var properties: [CFString: Any] = [:]
         if let source = CGImageSourceCreateWithData(dng as CFData, nil),
             let copied = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
@@ -86,6 +93,12 @@ struct ReviewImageRenderer: @unchecked Sendable {
         if var exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] {
             exif[kCGImagePropertyExifPixelXDimension] = width
             exif[kCGImagePropertyExifPixelYDimension] = height
+            if crop != .whole {
+                exif[kCGImagePropertyExifDigitalZoomRatio] = crop.factor
+                if let focal = exif[kCGImagePropertyExifFocalLenIn35mmFilm] as? NSNumber {
+                    exif[kCGImagePropertyExifFocalLenIn35mmFilm] = Int((focal.doubleValue * crop.factor).rounded())
+                }
+            }
             properties[kCGImagePropertyExifDictionary] = exif
         }
         return properties

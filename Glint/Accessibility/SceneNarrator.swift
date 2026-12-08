@@ -35,12 +35,12 @@ final class SceneNarrator {
 
     /// `faces` are in the metadata output's coordinates. The preview layer turns them into the screen's, and how
     /// the phone is held into the picture's, so "left" is your left.
-    func facesFound(_ faces: [CGRect], in layer: AVCaptureVideoPreviewLayer?) {
+    func facesFound(_ faces: [CGRect], in layer: AVCaptureVideoPreviewLayer?, crop: CentreCrop) {
         guard isOn, let layer, layer.bounds.width > 0, layer.bounds.height > 0 else { return }
         let size = layer.bounds.size
         describeFaces(
-            onScreen: faces.map { face in
-                let onScreen = layer.layerRectConverted(fromMetadataOutputRect: face)
+            onScreen: faces.filter(crop.keeps).map { face in
+                let onScreen = crop.enlarged(layer.layerRectConverted(fromMetadataOutputRect: face), in: size)
                 return CGRect(
                     x: onScreen.minX / size.width, y: onScreen.minY / size.height,
                     width: onScreen.width / size.width, height: onScreen.height / size.height)

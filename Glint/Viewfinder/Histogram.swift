@@ -71,7 +71,7 @@ struct Histogram: Sendable {
 
     /// Samples every `step`th pixel in each direction. Returns nil if the buffer has no readable luma plane.
     /// `rgb` also reads the chroma plane for `channels`; clipping is judged from luma either way.
-    init?(lumaOf pixelBuffer: CVPixelBuffer, step: Int = 8, rgb: Bool = false) {
+    init?(lumaOf pixelBuffer: CVPixelBuffer, step: Int = 8, rgb: Bool = false, crop: CentreCrop = .whole) {
         guard CVPixelBufferGetPlaneCount(pixelBuffer) > 0 else { return nil }
         CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
@@ -82,30 +82,21 @@ struct Histogram: Sendable {
         let bytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 0)
         let ptr = base.assumingMemoryBound(to: UInt8.self)
 
-        // The chroma plane: Cb and Cr interleaved, usually at half the luma's size each way.
-        var chroma: UnsafePointer<UInt8>?
-        var chromaBytesPerRow = 0, chromaWidth = 0, chromaHeight = 0
-        if rgb, CVPixelBufferGetPlaneCount(pixelBuffer) > 1,
-            let plane = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1)
-        {
-            chroma = UnsafePointer(plane.assumingMemoryBound(to: UInt8.self))
-            chromaBytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
-            chromaWidth = CVPixelBufferGetWidthOfPlane(pixelBuffer, 1)
-            chromaHeight = CVPixelBufferGetHeightOfPlane(pixelBuffer, 1)
-        }
+        let chroma = rgb ? ChromaPlane(pixelBuffer) : nil
         let matrix = chroma == nil ? YCbCrMatrix.rec709 : YCbCrMatrix.of(pixelBuffer)
         var red = [Int](repeating: 0, count: Self.binCount), green = red, blue = red
 
         var levels = [Int](repeating: 0, count: 256)
         var total = 0
-        for y in stride(from: 0, to: h, by: step) {
+        let kept = crop.rect(in: CGSize(width: w, height: h))
+        for y in stride(from: Int(kept.minY), to: Int(kept.maxY), by: step) {
             let row = ptr + y * bytesPerRow
-            let chromaRow = chroma.map { $0 + min(y * chromaHeight / h, chromaHeight - 1) * chromaBytesPerRow }
-            for x in stride(from: 0, to: w, by: step) {
+            let chromaRow = chroma?.row(forLumaRow: y, of: h)
+            for x in stride(from: Int(kept.minX), to: Int(kept.maxX), by: step) {
                 levels[Int(row[x])] += 1
                 total += 1
-                if let chromaRow {
-                    let pair = chromaRow + min(x * chromaWidth / w, chromaWidth - 1) * 2
+                if let chroma, let chromaRow {
+                    let pair = chromaRow + chroma.offset(forLumaColumn: x, of: w)
                     let colour = matrix.rgb(y: row[x], cb: pair[0], cr: pair[1])
                     red[colour.red * Self.binCount / 256] += 1
                     green[colour.green * Self.binCount / 256] += 1
@@ -125,8 +116,7 @@ struct Histogram: Sendable {
         for (v, n) in levels.enumerated() { counts[v * Self.binCount / 256] += n }
         let peak = Float(max(counts.max() ?? 1, 1))
         bins = counts.map { (Float($0) / peak).squareRoot() }
-        let lo = levels[0...Self.shadowLuma].reduce(0, +)
-        clipsShadows = Float(lo) / Float(total) > Self.shadowClipFraction
+        clipsShadows = Float(levels[0...Self.shadowLuma].reduce(0, +)) / Float(total) > Self.shadowClipFraction
 
         let white = Self.clippedWhite(levels, total: total)
         whiteLevel = white
@@ -148,5 +138,32 @@ struct Histogram: Sendable {
             above <= strayFraction * spike
         else { return nil }
         return peak
+    }
+}
+
+/// The chroma plane of a locked 420YpCbCr8 buffer: Cb and Cr interleaved, usually at half the luma's size each way.
+private struct ChromaPlane {
+    let base: UnsafePointer<UInt8>
+    let bytesPerRow: Int
+    let width: Int
+    let height: Int
+
+    init?(_ pixelBuffer: CVPixelBuffer) {
+        guard CVPixelBufferGetPlaneCount(pixelBuffer) > 1,
+            let plane = CVPixelBufferGetBaseAddressOfPlane(pixelBuffer, 1)
+        else { return nil }
+        base = UnsafePointer(plane.assumingMemoryBound(to: UInt8.self))
+        bytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(pixelBuffer, 1)
+        width = CVPixelBufferGetWidthOfPlane(pixelBuffer, 1)
+        height = CVPixelBufferGetHeightOfPlane(pixelBuffer, 1)
+    }
+
+    func row(forLumaRow y: Int, of lumaHeight: Int) -> UnsafePointer<UInt8> {
+        base + min(y * height / lumaHeight, height - 1) * bytesPerRow
+    }
+
+    /// Where the Cb of luma column `x` is within a row; its Cr follows.
+    func offset(forLumaColumn x: Int, of lumaWidth: Int) -> Int {
+        min(x * width / lumaWidth, width - 1) * 2
     }
 }

@@ -44,4 +44,14 @@ struct WarmUpTests {
     @Test func theWarmUpRAWDevelopsToHEIC() throws {
         #expect(ReviewImageRenderer().developHEIC(from: try warmUpDNG(), aspect: .fourThree) != nil)
     }
+
+    @Test func aLensCropDevelopsTheMiddleOfTheRAW() throws {
+        let renderer = ReviewImageRenderer()
+        let whole = try #require(renderer.developHEIC(from: try warmUpDNG(), aspect: .fourThree))
+        let half = try #require(
+            renderer.developHEIC(from: try warmUpDNG(), aspect: .fourThree, crop: CentreCrop(factor: 2)))
+        let full = try #require(UIImage(data: whole)).size
+        let cropped = try #require(UIImage(data: half)).size
+        #expect(cropped == CGSize(width: full.width / 2, height: full.height / 2), "whole frame \(full)")
+    }
 }

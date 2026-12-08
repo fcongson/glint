@@ -14,8 +14,9 @@ enum CaptureMode: Sendable, Codable { case photo, video }
 @MainActor
 @Observable
 final class CameraController {
-    private(set) var captureMode: CaptureMode = .photo
-    private(set) var fileType: PhotoFileType = .raw  // RAW by default: the point of Glint
+    private(set) var captureMode: CaptureMode = .photo { didSet { leaveUnofferedLens() } }
+    // RAW by default: the point of Glint
+    private(set) var fileType: PhotoFileType = .raw { didSet { leaveUnofferedLens() } }
     private(set) var aspect: AspectRatio = .fourThree  // the full sensor
     private(set) var manual = false
     private(set) var iso: Float = 100
@@ -384,9 +385,9 @@ final class CameraController {
         switch event {
         case .histogram(let histogram): aids.show(histogram)
         case .faces(let faces):
-            narrator.facesFound(faces, in: previewLayer)
-            aids.subjects.found(faces: faces)
-        case .bodies(let bodies): aids.subjects.found(bodies: bodies)
+            narrator.facesFound(faces, in: previewLayer, crop: currentCrop)
+            aids.subjects.found(faces: faces.filter(currentCrop.keeps))
+        case .bodies(let all): aids.subjects.found(bodies: all.filter { currentCrop.keeps($0.rect) })
         }
     }
 
@@ -416,9 +417,8 @@ final class CameraController {
 
     func switchLens(to lens: Lens) {
         guard lens.id != currentLensID, !isRecording else { return }
-        let id = lens.id
         debugReadout.start("lens")
-        capture.enqueue { $0.switchLens(to: id) }
+        capture.enqueue { $0.switchLens(to: lens) }
     }
 
     // MARK: Settings

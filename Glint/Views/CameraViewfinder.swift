@@ -20,9 +20,11 @@ struct CameraViewfinder: View {
             CameraPreview(
                 session: cam.session, hint: viewfinderHint,
                 onTap: { devicePoint, layerPoint, size in tapped(devicePoint, layerPoint, size) },
-                onLongPress: { devicePoint, layerPoint, _ in longPressed(devicePoint, layerPoint) },
+                onLongPress: { devicePoint, layerPoint, size in longPressed(devicePoint, layerPoint, size) },
                 onCaptureButton: { cam.pressCaptureButton() },
-                onLayerReady: { cam.attachPreviewLayer($0) })
+                onLayerReady: { cam.attachPreviewLayer($0) }
+            )
+            .scaleEffect(cam.currentCrop.factor)  // the GPU viewfinder crops its own frames
             // While peaking, magnifying or zebras are on, the viewfinder is drawn on the GPU over the system
             // preview, so outlines can't lag the picture and magnifying uses the full-resolution frame.
             // Touches go through to the preview.
@@ -34,7 +36,8 @@ struct CameraViewfinder: View {
             if let box = cam.aids.subjects.screenRect, !cam.aids.subjects.isSuspended, cam.viewfinderLock == nil,
                 focusPoint == nil, !cam.aids.isMagnifying
             {
-                SubjectBox(rect: box)
+                GeometryReader { geo in SubjectBox(rect: cam.currentCrop.enlarged(box, in: geo.size)) }
+                    .allowsHitTesting(false)
             }
             if let p = focusPoint {
                 FocusBox().id(focusTapCount).position(p).accessibilityHidden(true)
@@ -63,7 +66,7 @@ struct CameraViewfinder: View {
                 .accessibilityHidden(true)
             }
             if cam.aids.isMagnifying {
-                OverlayLabel("\(cam.aids.magnification.title)  MAGNIFIED")
+                OverlayLabel("\(cam.aids.magnification.title(cam.currentCrop))  MAGNIFIED")
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 10)
                     .allowsHitTesting(false)
@@ -73,6 +76,7 @@ struct CameraViewfinder: View {
         }
         .aspectRatio(3.0 / 4.0, contentMode: .fit)
         .clipped()
+        .contentShape(Rectangle())  // clipping alone leaves an enlarged preview taking touches outside the picture
         .overlay {
             // The crop for 3:2, 1:1 and 16:9, dimmed outside, so what's just out of frame stays visible.
             // Not while magnified, where it would mark the wrong part of the picture.
@@ -146,15 +150,17 @@ struct CameraViewfinder: View {
     private func tapped(_ devicePoint: CGPoint, _ layerPoint: CGPoint, _ size: CGSize) {
         if cam.aids.isMagnifying {
             cam.aids.stepMagnification()
-            AccessibilityNotification.Announcement("Magnified, \(cam.aids.magnification.spoken)").post()
+            AccessibilityNotification.Announcement("Magnified, \(cam.aids.magnification.spoken(cam.currentCrop))")
+                .post()
             return
         }
+        let shown = cam.currentCrop.enlarged(layerPoint, in: size)  // where the touch was on screen
         if size.width > 0, size.height > 0 {
-            cam.aids.setMagnifyPoint(CGPoint(x: layerPoint.x / size.width, y: layerPoint.y / size.height))
+            cam.aids.setMagnifyPoint(CGPoint(x: shown.x / size.width, y: shown.y / size.height))
         }
         guard cam.isAutofocus else { return }
         cam.focus(at: devicePoint)
-        focusPoint = layerPoint
+        focusPoint = shown
         focusTapCount += 1
         let n = focusTapCount
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
@@ -164,10 +170,10 @@ struct CameraViewfinder: View {
 
     /// A long press holds focus and exposure at that point (AE/AF lock). Not while magnified, where a touch
     /// is about the magnifier.
-    private func longPressed(_ devicePoint: CGPoint, _ layerPoint: CGPoint) {
+    private func longPressed(_ devicePoint: CGPoint, _ layerPoint: CGPoint, _ size: CGSize) {
         guard !cam.aids.isMagnifying, cam.lockFocusAndExposure(at: devicePoint) else { return }
         focusPoint = nil
-        lockPoint = layerPoint
+        lockPoint = cam.currentCrop.enlarged(layerPoint, in: size)
         lockCount += 1
     }
 
@@ -177,7 +183,11 @@ struct CameraViewfinder: View {
     }
 
     private var viewfinderHint: String {
-        if cam.aids.isMagnifying { return "Touch to switch between actual pixels and double magnification" }
+        if cam.aids.isMagnifying {
+            let crop = cam.currentCrop
+            return
+                "Touch to switch between \(Magnification.actual.spoken(crop)) and \(Magnification.double.spoken(crop))"
+        }
         let hold = "Touch and hold to lock \(cam.isAutofocus ? "focus and exposure" : "exposure") there."
         return cam.isAutofocus
             ? "Touch the viewfinder to set the focus point. \(hold)"

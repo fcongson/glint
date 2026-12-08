@@ -34,4 +34,15 @@ struct MagnifierTests {
         #expect(Magnification.actual.next == .double)
         #expect(Magnification.double.next == .actual)
     }
+
+    @Test func aCropIsPunchedInAsFarAsTheWholeFrame() {
+        let half = CentreCrop(factor: 2)
+        let whole = Magnifier.zoom(for: .actual, uprightFrameWidth: 3024, pictureWidthOnScreen: 1179)
+        let cropped = Magnifier.zoom(for: .actual, uprightFrameWidth: 1512, pictureWidthOnScreen: 1179, crop: half)
+        #expect(abs(cropped - whole) < 0.001)
+        #expect(Magnification.actual.title(.whole) == "1:1")
+        #expect(Magnification.actual.title(half) == "2:1")
+        #expect(Magnification.double.title(half) == "4:1")
+        #expect(Magnification.double.spoken(half) == "4 times")
+    }
 }

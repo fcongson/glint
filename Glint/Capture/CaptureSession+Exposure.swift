@@ -127,7 +127,7 @@ extension CaptureSession {
 
     private func shutterConditions(_ d: AVCaptureDevice) -> MinimumShutter.Conditions {
         MinimumShutter.Conditions(
-            focalLength: MinimumShutter.focalLength(fieldOfView: d.activeFormat.videoFieldOfView),
+            focalLength: MinimumShutter.focalLength(fieldOfView: d.activeFormat.videoFieldOfView) * lensCrop.factor,
             formatMin: d.activeFormat.minExposureDuration.seconds,
             formatMax: d.activeFormat.maxExposureDuration.seconds, motionStops: minShutter.motionStops)
     }
