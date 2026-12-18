@@ -50,22 +50,31 @@ struct TopBar: View {
         return Button {
             toggleSet(opening: .capture)
         } label: {
-            Text(title)
-                .glintFont(size: 13, weight: .semibold)
-                .foregroundStyle(Color.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .frame(minHeight: 44)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .glintFont(size: 13, weight: .semibold)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                if let look = cam.shownLook {
+                    Text(look.name.uppercased())
+                        .glintFont(size: 10, weight: .medium)
+                        .foregroundStyle(Color.white.opacity(0.7))
+                        .lineLimit(1)
+                }
+            }
+            .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(photo ? "Photo format" : "Video format")
         .accessibilityValue(
             (photo ? "\(file), \(SettingsText.aspectSpoken(cam.appliedAspect))" : format)
+                + (cam.shownLook.map { ", \($0.name) look" } ?? "")
                 + SettingsText.flashSpoken(flash, isVideo: !photo)
         )
         .accessibilityHint(
             photo
-                ? "Opens Settings, where file type, aspect ratio and flash are"
+                ? "Opens Settings, where file type, aspect ratio, look and flash are"
                 : "Opens Settings, where resolution, frame rate, codec, exposure lock and the light are")
     }
 
