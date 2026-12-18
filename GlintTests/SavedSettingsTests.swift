@@ -23,7 +23,7 @@ struct SavedSettingsTests {
             peakingMode: .sweep, isFocusAreasEnabled: true, isZebraEnabled: true, zebraLevel: .ninety,
             isMagnifierEnabled: false, flash: .auto, histogramStyle: .rgb,
             isGridEnabled: true, isLevelEnabled: true, toolRow: layout, minShutter: .s250,
-            isSubjectFocusEnabled: false)
+            isSubjectFocusEnabled: false, look: "muted")
         settings.save(to: defaults)
         #expect(SavedSettings.load(from: defaults) == settings)
     }

@@ -75,6 +75,42 @@ struct CameraControllerSettingsTests {
         #expect(cam.savedSettings.toolRow == layout)
     }
 
+    @Test func aNewInstallStartsOnStandardAndSettingsFromBeforeLooksKeepNeutral() throws {
+        #expect(CameraController(defaults: try emptyDefaults()).looks.selected == .standard)
+        let defaults = try emptyDefaults()
+        SavedSettings(fileType: .heic).save(to: defaults)
+        #expect(CameraController(defaults: defaults).looks.selected == .neutral)
+    }
+
+    @Test func theLookIsSavedAndComesBack() throws {
+        let defaults = try emptyDefaults()
+        SavedSettings(look: "mono").save(to: defaults)
+        let cam = CameraController(defaults: defaults)
+        #expect(cam.looks.selected == .mono)
+        cam.looks.select(.muted)
+        #expect(cam.savedSettings.look == "muted")
+    }
+
+    @Test func aShotTakesTheLookAndCropChosenWhenTheShutterIsPressed() throws {
+        let cam = CameraController(defaults: try emptyDefaults())
+        cam.setFileType(.heic)
+        cam.setAspect(.oneOne)
+        cam.looks.select(.muted)
+        let format = cam.stillFormat
+        cam.looks.select(.mono)
+        #expect(format == StillFormat(fileType: .heic, aspect: .oneOne, look: .muted))
+    }
+
+    @Test func rawHasNoHEICToGiveALook() throws {
+        let cam = CameraController(defaults: try emptyDefaults())
+        cam.setFileType(.raw)
+        #expect(!cam.canChooseLook)
+        for type in [PhotoFileType.heic, .rawAndHEIC] {
+            cam.setFileType(type)
+            #expect(cam.canChooseLook)
+        }
+    }
+
     @Test func theMinimumShutterStartsAtAutoAndIsRestoredAndSaved() async throws {
         let defaults = try emptyDefaults()
         #expect(CameraController(defaults: defaults).minShutter.setting == .auto)

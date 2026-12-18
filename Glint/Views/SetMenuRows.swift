@@ -43,6 +43,12 @@ extension SetMenu {
                 selection: cam.appliedAspect, onSelect: { cam.setAspect($0) },
                 spoken: { SettingsText.aspectSpoken($0) },
                 isAvailable: { _ in cam.canChooseAspect })  // RAW keeps the full sensor, so there's no crop to choose
+        case .look:
+            // A look is baked into the HEIC, so RAW has none to give.
+            SettingRow(
+                tile: tile, options: Look.all.map { (title: $0.name, value: $0) }, selection: cam.looks.selected,
+                onSelect: { cam.looks.select($0) }, spoken: { "\($0.name), \($0.summary)" },
+                isAvailable: { _ in cam.canChooseLook })
         case .flash:
             // Greyed out on a lens with no flash, where Off is all there is.
             SettingRow(

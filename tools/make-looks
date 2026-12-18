@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Writes the placeholder looks as 33-point .cube files into Glint/Resources.
+
+These are stand-ins so the looks pipeline works end to end. Replace a file with a graded 33-point .cube of the
+same name to change a look; nothing else needs to change. Values are Display P3, encoded (not linear).
+"""
+import math
+import pathlib
+
+SIZE = 33
+OUT = pathlib.Path(__file__).resolve().parent.parent / "Glint" / "Resources"
+
+
+def smoothstep(a, b, x):
+    t = min(max((x - a) / (b - a), 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def tone(x, knee, contrast):
+    """An S-curve for contrast, then a soft shoulder that rolls bright tones off and still reaches 1 at 1.
+
+    Mid grey stays where it was: the shoulder's normalisation would lift everything, so a gamma, worked out from
+    the knee, brings the middle back and leaves the shadows a little firmer.
+    """
+    def roll(v):
+        return v if v < knee else knee + (1 - knee) * math.tanh((v - knee) / (1 - knee))
+
+    gamma = 1 - math.log2(roll(1.0))
+    return roll(s_curve(x, contrast) ** gamma) / roll(1.0)
+
+
+def s_curve(x, amount):
+    return x + amount * (smoothstep(0.0, 1.0, x) - x)
+
+
+def luma(r, g, b):
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def saturate(rgb, amount):
+    y = luma(*rgb)
+    return tuple(y + (c - y) * amount for c in rgb)
+
+
+def clamp(rgb):
+    return tuple(min(max(c, 0.0), 1.0) for c in rgb)
+
+
+def standard(rgb):
+    rgb = tuple(tone(c, 0.7, 0.08) for c in rgb)
+    rgb = saturate(rgb, 0.85)
+    y = luma(*rgb)
+    w = smoothstep(0.4, 0.8, y) * (1 - smoothstep(0.9, 1.0, y))  # mid highlights, so white stays white
+    r, g, b = rgb
+    return clamp((r * (1 + 0.02 * w), g, b * (1 - 0.03 * w)))
+
+
+def muted(rgb):
+    rgb = tuple(tone(c, 0.75, 0.25) for c in rgb)
+    return clamp(saturate(rgb, 0.7))
+
+
+def mono(rgb):
+    y = luma(*rgb)
+    y = tone(y, 0.75, 0.3)
+    return clamp((y, y, y))
+
+
+LOOKS = {"GlintStandard": ("Glint Standard", standard), "GlintMuted": ("Glint Muted", muted), "GlintMono": ("Glint Mono", mono)}
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    for filename, (title, grade) in LOOKS.items():
+        lines = [f"# Placeholder look made by tools/make-looks. Replace with a graded cube.", f'TITLE "{title}"', f"LUT_3D_SIZE {SIZE}"]
+        # Red varies fastest, then green, then blue.
+        for b in range(SIZE):
+            for g in range(SIZE):
+                for r in range(SIZE):
+                    out = grade((r / (SIZE - 1), g / (SIZE - 1), b / (SIZE - 1)))
+                    lines.append(" ".join(f"{c:.5f}" for c in out))
+        (OUT / f"{filename}.cube").write_text("\n".join(lines) + "\n")
+        print(f"wrote {filename}.cube")
+
+
+if __name__ == "__main__":
+    main()

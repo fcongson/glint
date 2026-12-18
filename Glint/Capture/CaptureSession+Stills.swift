@@ -5,19 +5,21 @@ extension CaptureSession {
 
     /// Emits `.photo(.captured)` (or a status on failure). `whiteBalance` is recorded with the photo for review.
     func capturePhoto(
-        fileType: PhotoFileType, aspect: AspectRatio, whiteBalance: WhiteBalanceSetting,
-        flash: FlashSetting, requestedAt: CFAbsoluteTime
+        _ format: StillFormat, whiteBalance: WhiteBalanceSetting, flash: FlashSetting, requestedAt: CFAbsoluteTime
     ) {
         // Without a camera (access refused, or none found) the output has no connection, and capturing would raise.
         guard photoOutput.connection(with: .video) != nil else { return }
         applyCaptureRotation(to: photoOutput)
         let (settings, bayerRAW) = makePhotoSettings(flash: flash)
-        let plan = CapturePlan(fileType: fileType, bayerRAWAvailable: bayerRAW)
-        if plan.fellBackFromRAW(fileType: fileType) { emit.yield(.status("Bayer RAW unavailable, saving HEIC")) }
+        let plan = CapturePlan(fileType: format.fileType, bayerRAWAvailable: bayerRAW)
+        if plan.fellBackFromRAW(fileType: format.fileType) { emit.yield(.status("Bayer RAW unavailable, saving HEIC")) }
+        if plan == .processedHEIC, format.fileType != .raw, format.look != .neutral {
+            emit.yield(.status("Looks need Bayer RAW, saving without one"))
+        }
         let id = settings.uniqueID
         let delegate = PhotoCaptureDelegate(
-            whiteBalance: whiteBalance, requestedAt: requestedAt, plan: plan, aspect: aspect, crop: lensCrop,
-            emit: emit,
+            whiteBalance: whiteBalance, requestedAt: requestedAt, plan: plan, aspect: format.aspect, crop: lensCrop,
+            look: format.look, emit: emit,
             finished: { [weak self] in
                 self?.enqueue {
                     $0.photoDelegates[id] = nil

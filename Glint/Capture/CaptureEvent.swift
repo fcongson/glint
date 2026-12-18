@@ -25,6 +25,8 @@ struct CapturedPhoto: Sendable {
     let aspect: AspectRatio
     /// The lens's crop, applied to the HEIC before `aspect`.
     let crop: CentreCrop
+    /// The look the HEIC is developed with, as chosen when the shutter was pressed.
+    let look: Look
 }
 
 /// Everything the capture session reports back, delivered in order on `CaptureSession.events`. Grouped by what

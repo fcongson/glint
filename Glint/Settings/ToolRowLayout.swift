@@ -2,7 +2,8 @@ import Foundation
 
 /// A control that can sit in one of the tool row's slots.
 enum ToolRowControl: String, CaseIterable, Sendable {
-    case histogram, zebras, exposureLock, peaking, magnifier, focusAreas, grid, level, fileType, aspect, flash, light
+    case histogram, zebras, exposureLock, peaking, magnifier, focusAreas, grid, level, fileType, aspect, look, flash,
+        light
 
     /// The chip's own text, for the controls whose text doesn't show their value.
     var title: String {
@@ -17,6 +18,7 @@ enum ToolRowControl: String, CaseIterable, Sendable {
         case .level: "LEVEL"
         case .fileType: "FILE"
         case .aspect: "ASP"
+        case .look: "LOOK"
         case .flash: "FLASH"
         case .light: "LIGHT"
         }
@@ -35,6 +37,7 @@ enum ToolRowControl: String, CaseIterable, Sendable {
         case .level: "Level"
         case .fileType: "File type"
         case .aspect: "Aspect ratio"
+        case .look: "Look"
         case .flash: "Flash"
         case .light: "Video light"
         }
@@ -48,7 +51,7 @@ enum ToolRowControl: String, CaseIterable, Sendable {
     func isAvailable(in mode: CaptureMode) -> Bool {
         switch self {
         case .exposureLock, .light: mode == .video
-        case .fileType, .aspect, .flash: mode == .photo
+        case .fileType, .aspect, .look, .flash: mode == .photo
         default: true
         }
     }
@@ -73,7 +76,7 @@ enum ToolRowGroup: CaseIterable {
         case .exposure: [.histogram, .zebras, .exposureLock]
         case .focus: [.peaking, .magnifier, .focusAreas]
         case .framing: [.grid, .level]
-        case .format: [.fileType, .aspect]
+        case .format: [.fileType, .aspect, .look]
         case .light: [.flash, .light]
         }
     }

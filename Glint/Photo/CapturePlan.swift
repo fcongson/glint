@@ -40,6 +40,14 @@ enum AspectRatio: Sendable, CaseIterable, Codable {
     var isFullSensor: Bool { self == .fourThree }
 }
 
+/// What the photo settings ask for: the file, its crop, and the look a developed HEIC gets. Taken when the shutter is
+/// pressed, so changing a setting during a develop doesn't touch a shot already taken.
+struct StillFormat: Sendable, Equatable {
+    let fileType: PhotoFileType
+    let aspect: AspectRatio
+    let look: Look
+}
+
 /// How a still is captured and what comes out, decided from the FILE setting and what the camera supports.
 /// Pure logic, so it can be tested without a camera.
 enum CapturePlan: Equatable, Sendable {

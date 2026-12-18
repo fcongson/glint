@@ -12,18 +12,21 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
     private let plan: CapturePlan
     private let aspect: AspectRatio
     private let crop: CentreCrop
+    private let look: Look
     private let emit: AsyncStream<CaptureEvent>.Continuation
     private let finished: @Sendable () -> Void
 
     init(
         whiteBalance: WhiteBalanceSetting, requestedAt: CFAbsoluteTime, plan: CapturePlan, aspect: AspectRatio,
-        crop: CentreCrop, emit: AsyncStream<CaptureEvent>.Continuation, finished: @escaping @Sendable () -> Void
+        crop: CentreCrop, look: Look, emit: AsyncStream<CaptureEvent>.Continuation,
+        finished: @escaping @Sendable () -> Void
     ) {
         self.whiteBalance = whiteBalance
         self.requestedAt = requestedAt
         self.plan = plan
         self.aspect = aspect
         self.crop = crop
+        self.look = look
         self.emit = emit
         self.finished = finished
     }
@@ -43,7 +46,8 @@ final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
                     CapturedPhoto(
                         data: data, captureID: photo.resolvedSettings.uniqueID, info: info, requestedAt: requestedAt,
                         needsDevelopment: plan.needsDevelopment(isRawPhoto: photo.isRawPhoto),
-                        keepsDNG: plan.keepsDNG(isRawPhoto: photo.isRawPhoto), aspect: aspect, crop: crop))))
+                        keepsDNG: plan.keepsDNG(isRawPhoto: photo.isRawPhoto), aspect: aspect, crop: crop, look: look)))
+        )
     }
 
     /// The capture's preview image, upright. Its pixels are as the sensor saw them; the photo's orientation tag

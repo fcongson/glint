@@ -17,7 +17,7 @@ struct SetMenuTests {
     }
 
     @Test func thePhotoPageHasTheStillsFormat() {
-        #expect(rows(on: .capture, in: .photo) == [.fileType, .aspect, .flash, .minShutter])
+        #expect(rows(on: .capture, in: .photo) == [.fileType, .aspect, .look, .flash, .minShutter])
     }
 
     @Test func theVideoPageHasTheVideoFormatAndTheLight() {

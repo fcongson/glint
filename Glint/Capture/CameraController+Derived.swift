@@ -17,5 +17,8 @@ extension CameraController {
     var appliedAspect: AspectRatio { fileType == .raw ? .fourThree : aspect }
 
     /// Whether ASPECT can be changed, for SET to grey it out otherwise.
+    var stillFormat: StillFormat { StillFormat(fileType: fileType, aspect: appliedAspect, look: looks.selected) }
     var canChooseAspect: Bool { fileType != .raw }
+    /// RAW saves the DNG as shot, so there's no HEIC to give a look.
+    var canChooseLook: Bool { fileType != .raw }
 }

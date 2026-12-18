@@ -29,6 +29,7 @@ struct ToolRowChip: View {
         case .level: toggle("LEVEL", on: cam.levelModel.isEnabled) { cam.setLevelEnabled($0) }
         case .fileType: fileType
         case .aspect: aspect
+        case .look: look
         case .flash: flash
         case .light: light
         }
@@ -105,6 +106,19 @@ struct ToolRowChip: View {
         .accessibilityAdjustableAction(adjust)
     }
 
+    /// LOOK: steps through the looks. Lit when it isn't Neutral; dim in RAW, where the DNG is saved as shot.
+    private var look: some View {
+        let shown = cam.looks.selected
+        let value =
+            cam.canChooseLook
+            ? "\(shown.name). \(shown.summary)" : "\(shown.name). RAW saves the DNG as shot, with no look."
+        return Chip(
+            shown.short, label: control.name, value: value, isOn: shown != .neutral, isDimmed: !cam.canChooseLook,
+            compact: true, onLongPress: { openChoices(control) }, onHoldDrag: slideChoices
+        ) { cam.looks.select(shown.next) }
+        .accessibilityAdjustableAction(adjust)
+    }
+
     /// FLASH: a bolt and Off, Auto or On. Lit when it isn't off.
     private var flash: some View {
         let setting = cam.flash.available(hasFlash: cam.hasFlash)
@@ -160,13 +174,14 @@ struct ToolRowChip: View {
 /// What the chips with more than two settings share between the slider and a VoiceOver swipe on the chip.
 extension CameraController {
     func choices(for control: ToolRowControl) -> ToolRowChoices? {
-        ToolRowChoices(control: control, fileType: fileType, aspect: aspect, flash: flash)
+        ToolRowChoices(control: control, fileType: fileType, aspect: aspect, look: looks.selected, flash: flash)
     }
 
     func choose(_ index: Int, for control: ToolRowControl) {
         switch control {
         case .fileType: setFileType(PhotoFileType.allCases[index])
         case .aspect: setAspect(AspectRatio.allCases[index])
+        case .look: looks.select(Look.all[index])
         case .flash: setFlash(FlashSetting.allCases[index])
         default: break
         }
