@@ -29,7 +29,8 @@ struct PhotoInfo: Sendable {
     private(set) var pixelWidth: Int?
     private(set) var pixelHeight: Int?
     private(set) var fileBytes: Int
-    /// The look a developed HEIC was given; nil for a DNG, a camera HEIC and a Neutral develop.
+    /// The look a developed HEIC was given, Neutral included; nil for a DNG, a camera HEIC and a photo that doesn't
+    /// say (read from the file's EXIF user comment).
     private(set) var look: Look?
 
     init(metadata: [String: Any], format: PhotoFormat, whiteBalance: WhiteBalanceSetting?, fileBytes: Int) {
@@ -57,6 +58,7 @@ struct PhotoInfo: Sendable {
             return "\(make) \(model)"
         }
         lensModel = exif[kCGImagePropertyExifLensModel as String] as? String
+        look = Look.fromComment(exif[kCGImagePropertyExifUserComment as String] as? String)
         pixelWidth = (metadata[kCGImagePropertyPixelWidth as String] as? NSNumber)?.intValue
         pixelHeight = (metadata[kCGImagePropertyPixelHeight as String] as? NSNumber)?.intValue
     }
@@ -67,7 +69,7 @@ struct PhotoInfo: Sendable {
         pixelWidth: Int?, pixelHeight: Int?, crop: CentreCrop = .whole, fileBytes: Int, look: Look? = nil
     ) -> PhotoInfo {
         var info = self
-        info.look = look == .neutral ? nil : look
+        info.look = look
         info.focalLength35mm = focalLength35mm.map { Int((Double($0) * crop.factor).rounded()) }
         info.pixelWidth = pixelWidth
         info.pixelHeight = pixelHeight

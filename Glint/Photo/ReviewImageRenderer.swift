@@ -39,12 +39,12 @@ struct ReviewImageRenderer: @unchecked Sendable {
         guard !aspect.isFullSensor || crop != .whole,
             let image = CIImage(data: heic, options: [.applyOrientationProperty: true])
         else { return nil }
-        return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: heic, look: .neutral)
+        return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: heic, look: nil)
     }
 
     /// Crops an upright image and writes it as HEIC carrying `metadataFrom`'s metadata.
     private func encodeHEIC(
-        _ developed: CIImage, aspect: AspectRatio, crop: CentreCrop, metadataFrom dng: Data, look: Look
+        _ developed: CIImage, aspect: AspectRatio, crop: CentreCrop, metadataFrom dng: Data, look: Look?
     ) -> Data? {
         var image = developed
         guard let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) else { return nil }
@@ -74,9 +74,9 @@ struct ReviewImageRenderer: @unchecked Sendable {
     }
 
     /// The DNG's metadata, adjusted for a developed image: the pixels are already upright (orientation 1) and may be
-    /// cropped (new dimensions), and the DNG-only fields don't apply. A look is named in the EXIF user comment.
+    /// cropped (new dimensions), and the DNG-only fields don't apply. A look, Neutral included, is named in the EXIF user comment.
     static func developedProperties(
-        from dng: Data, width: Int, height: Int, crop: CentreCrop = .whole, look: Look = .neutral
+        from dng: Data, width: Int, height: Int, crop: CentreCrop = .whole, look: Look? = nil
     ) -> [CFString: Any] {
         var properties: [CFString: Any] = [:]
         if let source = CGImageSourceCreateWithData(dng as CFData, nil),
@@ -103,9 +103,9 @@ struct ReviewImageRenderer: @unchecked Sendable {
             }
             properties[kCGImagePropertyExifDictionary] = exif
         }
-        if look != .neutral {
+        if let look {
             var exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
-            exif[kCGImagePropertyExifUserComment] = "Glint look: \(look.name)"
+            exif[kCGImagePropertyExifUserComment] = look.comment
             properties[kCGImagePropertyExifDictionary] = exif
         }
         return properties

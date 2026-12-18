@@ -34,6 +34,17 @@ struct Look: Identifiable, Equatable, Hashable, Sendable {
 
     static func withID(_ id: String?) -> Look? { all.first { $0.id == id } }
 
+    private static let commentPrefix = "Glint look: "
+
+    /// What a developed HEIC carries in its EXIF user comment, so the look can be read back from the file.
+    var comment: String { Self.commentPrefix + name }
+
+    static func fromComment(_ comment: String?) -> Look? {
+        guard let comment, comment.hasPrefix(commentPrefix) else { return nil }
+        let name = comment.dropFirst(commentPrefix.count)
+        return all.first { $0.name == name }
+    }
+
     /// The look after this one in the picker, going back to the first after the last.
     var next: Look { Self.all[((Self.all.firstIndex(of: self) ?? 0) + 1) % Self.all.count] }
 }
