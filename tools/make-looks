@@ -47,17 +47,17 @@ def clamp(rgb):
 
 
 def standard(rgb):
-    rgb = tuple(tone(c, 0.7, 0.08) for c in rgb)
-    rgb = saturate(rgb, 0.85)
+    rgb = tuple(tone(c, 0.7, 0.15) for c in rgb)
+    rgb = saturate(rgb, 0.68)
     y = luma(*rgb)
     w = smoothstep(0.4, 0.8, y) * (1 - smoothstep(0.9, 1.0, y))  # mid highlights, so white stays white
     r, g, b = rgb
-    return clamp((r * (1 + 0.02 * w), g, b * (1 - 0.03 * w)))
+    return clamp((r * (1 + 0.04 * w), g, b * (1 - 0.07 * w)))
 
 
 def muted(rgb):
-    rgb = tuple(tone(c, 0.75, 0.25) for c in rgb)
-    return clamp(saturate(rgb, 0.7))
+    rgb = tuple(tone(c, 0.75, 0.4) for c in rgb)
+    return clamp(saturate(rgb, 0.45))
 
 
 def mono(rgb):
