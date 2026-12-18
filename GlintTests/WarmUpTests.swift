@@ -1,4 +1,6 @@
+import CoreImage
 import Foundation
+import ImageIO
 import Testing
 import UIKit
 
@@ -53,5 +55,62 @@ struct WarmUpTests {
         let full = try #require(UIImage(data: whole)).size
         let cropped = try #require(UIImage(data: half)).size
         #expect(cropped == CGSize(width: full.width / 2, height: full.height / 2), "whole frame \(full)")
+    }
+
+    /// The average of a HEIC's pixels, each channel 0…1, from a small downscaled copy.
+    private func averageColour(of heic: Data) throws -> [Double] {
+        let source = try #require(CGImageSourceCreateWithData(heic as CFData, nil))
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 32,
+        ]
+        let image = try #require(CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary))
+        let space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try #require(
+            CGContext(
+                data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let count = Double(image.width * image.height)
+        return (0..<3).map { channel in
+            stride(from: channel, to: pixels.count, by: 4).reduce(0.0) { $0 + Double(pixels[$1]) } / count / 255
+        }
+    }
+
+    @Test func aLookChangesTheDevelopedPixelsAndNeutralDoesNot() throws {
+        let renderer = ReviewImageRenderer()
+        let plain = try averageColour(of: try #require(renderer.developHEIC(from: try warmUpDNG(), aspect: .fourThree)))
+        let neutral = try averageColour(
+            of: try #require(renderer.developHEIC(from: try warmUpDNG(), aspect: .fourThree, look: .neutral)))
+        let muted = try averageColour(
+            of: try #require(renderer.developHEIC(from: try warmUpDNG(), aspect: .fourThree, look: .muted)))
+        #expect(plain == neutral)
+        #expect(zip(plain, muted).contains { abs($0 - $1) > 0.005 }, "plain \(plain), muted \(muted)")
+    }
+
+    @Test func monoDevelopsToGrey() throws {
+        let mono = try averageColour(
+            of: try #require(
+                ReviewImageRenderer().developHEIC(from: try warmUpDNG(), aspect: .fourThree, look: .mono)))
+        #expect(abs(mono[0] - mono[1]) < 0.02 && abs(mono[1] - mono[2]) < 0.02, "\(mono)")
+    }
+
+    @Test func aDevelopedLookIsNamedInTheHEICsMetadata() throws {
+        let heic = try #require(
+            ReviewImageRenderer().developHEIC(from: try warmUpDNG(), aspect: .fourThree, look: .standard))
+        let source = try #require(CGImageSourceCreateWithData(heic as CFData, nil))
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        let exif = try #require(properties[kCGImagePropertyExifDictionary] as? [CFString: Any])
+        #expect((exif[kCGImagePropertyExifUserComment] as? String)?.contains("Standard") == true, "\(exif)")
+    }
+
+    /// Records what Core Image's RAW output looks like, for choosing input transforms for imported looks later.
+    @Test func theRAWOutputColourSpaceIsRecorded() throws {
+        let filter = try #require(CIRAWFilter(imageData: try warmUpDNG(), identifierHint: "com.adobe.raw-image"))
+        filter.boostAmount = 0
+        let image = try #require(filter.outputImage)
+        let name = image.colorSpace.flatMap { $0.name as String? } ?? "none"
+        print("RAW-OUTPUT-SPACE name=\(name) extent=\(image.extent)")
+        #expect(image.extent.width > 0)
     }
 }
