@@ -139,6 +139,13 @@ struct ReviewView: View {
                     Text(camera).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 Spacer()
+                if let look = info.look {
+                    Text(look.name.uppercased())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.white.opacity(0.15), in: Capsule())
+                        .accessibilityLabel("\(look.name) look")
+                }
                 Text(SettingsText.format(info.format))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
@@ -234,7 +241,6 @@ struct ReviewView: View {
         if let mm = info.focalLength35mm { rows.append(("FOCAL", "\(mm)mm")) }
         if let ev = info.exposureBias { rows.append(("EV", SettingsText.exposureBias(ev))) }
         if let whiteBalance = info.whiteBalance { rows.append(("WB", SettingsText.whiteBalance(whiteBalance))) }
-        if let look = info.look { rows.append(("LOOK", look.name.uppercased())) }
         return rows
     }
 }

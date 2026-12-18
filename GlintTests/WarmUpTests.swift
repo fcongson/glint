@@ -101,7 +101,7 @@ struct WarmUpTests {
         let source = try #require(CGImageSourceCreateWithData(heic as CFData, nil))
         let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
         let exif = try #require(properties[kCGImagePropertyExifDictionary] as? [CFString: Any])
-        #expect((exif[kCGImagePropertyExifUserComment] as? String)?.contains("Standard") == true, "\(exif)")
+        #expect(Look.fromComment(exif[kCGImagePropertyExifUserComment] as? String) == .standard, "\(exif)")
     }
 
     /// Records what Core Image's RAW output looks like, for choosing input transforms for imported looks later.

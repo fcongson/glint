@@ -93,16 +93,38 @@ struct LooksTests {
         let looked = ReviewImageRenderer.developedProperties(from: Data(), width: 10, height: 10, look: .muted)
         let plain = ReviewImageRenderer.developedProperties(from: Data(), width: 10, height: 10)
         let comment = (looked[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifUserComment]
-        #expect(comment as? String == "Glint look: Muted")
+        #expect(Look.fromComment(comment as? String) == .muted)
         let plainExif = plain[kCGImagePropertyExifDictionary] as? [CFString: Any]
         #expect(plainExif?[kCGImagePropertyExifUserComment] == nil)
     }
 
-    @Test func aSavedInfoRemembersTheLookExceptNeutral() {
+    @Test func aDevelopedPhotoNamesEveryLookIncludingNeutral() {
+        let properties = ReviewImageRenderer.developedProperties(from: Data(), width: 10, height: 10, look: .neutral)
+        let comment = (properties[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifUserComment]
+        #expect(Look.fromComment(comment as? String) == .neutral)
+    }
+
+    @Test func aCommentNamesALookOnlyIfItIsOneOfOurs() {
+        for look in Look.all { #expect(Look.fromComment(look.comment) == look) }
+        #expect(Look.fromComment("Glint look: Kodak") == nil)
+        #expect(Look.fromComment("shot on a beach") == nil)
+        #expect(Look.fromComment(nil) == nil)
+    }
+
+    @Test func aSavedInfoRemembersTheLook() {
         let info = PhotoInfo(metadata: [:], format: .heic, whiteBalance: .auto, fileBytes: 0)
         #expect(info.saved(pixelWidth: 1, pixelHeight: 1, fileBytes: 1, look: .muted).look == .muted)
-        #expect(info.saved(pixelWidth: 1, pixelHeight: 1, fileBytes: 1, look: .neutral).look == nil)
+        #expect(info.saved(pixelWidth: 1, pixelHeight: 1, fileBytes: 1, look: .neutral).look == .neutral)
         #expect(info.look == nil)
+    }
+
+    @Test func aPhotoFoundInTheLibraryTellsItsLookFromItsMetadata() {
+        let exif: [String: Any] = [kCGImagePropertyExifUserComment as String: Look.mono.comment]
+        let info = PhotoInfo(
+            metadata: [kCGImagePropertyExifDictionary as String: exif], format: .heic, whiteBalance: nil, fileBytes: 0)
+        #expect(info.look == .mono)
+        let plain = PhotoInfo(metadata: [:], format: .heic, whiteBalance: nil, fileBytes: 0)
+        #expect(plain.look == nil)
     }
 }
 
