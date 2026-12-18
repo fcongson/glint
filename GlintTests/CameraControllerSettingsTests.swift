@@ -101,6 +101,19 @@ struct CameraControllerSettingsTests {
         #expect(format == StillFormat(fileType: .heic, aspect: .oneOne, look: .muted))
     }
 
+    @Test func theTopBarShowsTheLookOnlyWhereOneWillBeApplied() throws {
+        let cam = CameraController(defaults: try emptyDefaults())
+        cam.looks.select(.muted)
+        cam.setFileType(.raw)
+        #expect(cam.shownLook == nil)
+        for type in [PhotoFileType.heic, .rawAndHEIC] {
+            cam.setFileType(type)
+            #expect(cam.shownLook == .muted)
+        }
+        cam.looks.select(.neutral)
+        #expect(cam.shownLook == .neutral)  // a plain develop is still worth naming
+    }
+
     @Test func rawHasNoHEICToGiveALook() throws {
         let cam = CameraController(defaults: try emptyDefaults())
         cam.setFileType(.raw)

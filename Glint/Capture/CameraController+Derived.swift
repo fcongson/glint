@@ -21,4 +21,6 @@ extension CameraController {
     var canChooseAspect: Bool { fileType != .raw }
     /// RAW saves the DNG as shot, so there's no HEIC to give a look.
     var canChooseLook: Bool { fileType != .raw }
+    /// The look the next photo will get, for the top bar; nil where none applies (RAW, VIDEO).
+    var shownLook: Look? { captureMode == .photo && canChooseLook ? looks.selected : nil }
 }
