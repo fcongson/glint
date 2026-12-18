@@ -14,8 +14,8 @@ actor PhotoDeveloper {
         self.renderer = renderer
     }
 
-    func develop(_ dng: Data, aspect: AspectRatio, crop: CentreCrop) -> Data? {
-        renderer.developHEIC(from: dng, aspect: aspect, crop: crop)
+    func develop(_ dng: Data, aspect: AspectRatio, crop: CentreCrop, look: Look) -> Data? {
+        renderer.developHEIC(from: dng, aspect: aspect, crop: crop, look: look)
     }
 
     func crop(_ heic: Data, aspect: AspectRatio, crop: CentreCrop) -> Data? {
@@ -40,6 +40,9 @@ actor PhotoDeveloper {
         }
         // RAW decoding only works on a device; in the Simulator these fail and that's expected.
         if renderer.render(dng, isRAW: true) == nil { log.error("WarmUp.dng didn't decode for review") }
-        if renderer.developHEIC(from: dng, aspect: .fourThree) == nil { log.error("WarmUp.dng didn't develop") }
+        // With a look, so its table is parsed and its filter compiled before the first real shot.
+        if renderer.developHEIC(from: dng, aspect: .fourThree, look: .newInstall) == nil {
+            log.error("WarmUp.dng didn't develop")
+        }
     }
 }

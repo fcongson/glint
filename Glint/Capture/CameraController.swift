@@ -67,6 +67,7 @@ final class CameraController {
     /// What's in the tool row's four slots, in PHOTO and in VIDEO. Changed in SET, and saved with the other
     /// settings.
     let toolRow = ToolRowModel()
+    let looks = LooksModel()
     @ObservationIgnored private let analysisPause: AnalysisPause
     private(set) var systemPressure = SystemPressure.nominal
     private(set) var isCameraReady = false  // the preview is running; secondary controls fade in then
@@ -134,6 +135,7 @@ final class CameraController {
             videoFormat: videoFormat, flash: flash, isGridEnabled: isGridEnabled,
             isLevelEnabled: levelModel.isEnabled, toolRow: toolRow.layout, minShutter: minShutter.setting)
         aids.record(in: &saved)
+        saved.look = looks.selected.id
         return saved
     }
 
@@ -187,6 +189,7 @@ final class CameraController {
         videoFormat = saved.videoFormat ?? videoFormat
         aids.restore(saved)
         toolRow.restore(saved)
+        looks.restore(saved)
         flash = saved.flash ?? flash
         isGridEnabled = saved.isGridEnabled ?? isGridEnabled
         levelModel.isEnabled = saved.isLevelEnabled ?? levelModel.isEnabled
@@ -296,10 +299,8 @@ final class CameraController {
             viewfinderLock = nil  // a new lens or format starts in auto
             // A new device or format starts in auto, so re-lock exposure/WB if in MANUAL, and focus if by hand.
             if manual || !isAutofocus { sendExposureMode(keepWhiteBalance: true) }
-        case .videoCapabilities(let caps):
-            videoCapabilities = caps
-        case .videoFormatResolved(let format):
-            videoFormat = format
+        case .videoCapabilities(let caps): videoCapabilities = caps
+        case .videoFormatResolved(let format): videoFormat = format
         }
     }
 
@@ -311,10 +312,8 @@ final class CameraController {
             }
         case .deferredStartFinished:
             debugReadout.stop("outputs", appending: true)  // under launch's line: preview first, then everything else
-        case .resumed:
-            debugReadout.stop("resume")
-        case .systemPressure(let level):
-            systemPressureChanged(level)
+        case .resumed: debugReadout.stop("resume")
+        case .systemPressure(let level): systemPressureChanged(level)
         case .interrupted(let reason):
             Log.camera.notice(
                 "[\(Log.copy, privacy: .public)] interrupted: \(String(describing: reason), privacy: .public)")
@@ -328,8 +327,7 @@ final class CameraController {
 
     private func handle(_ event: CaptureEvent.Exposure) {
         switch event {
-        case .offset(let offset):
-            exposureOffset = offset
+        case .offset(let offset): exposureOffset = offset
         case .autoValues(let autoISO, let shutterSeconds):
             // Shown as the nearest ruler stop, which is also where manual picks up if the A is turned off.
             if let autoISO, auto.iso {
@@ -354,8 +352,7 @@ final class CameraController {
             // Only autofocus moves the rail. While focusing by hand (or keeping a manual position for when auto mode
             // ends) the rail is the source of truth, and reports would fight it.
             if isAutofocus { lensPosition = position }
-        case .manualFocusSeeded(let position):
-            lensPosition = position
+        case .manualFocusSeeded(let position): lensPosition = position
         case .manualFocusUnavailable:
             isAutofocus = true
             sendAnalysis()
@@ -376,8 +373,7 @@ final class CameraController {
             capture.enqueue { $0.recordingEnded() }
             sendExposureMode(keepWhiteBalance: true)
             recordingFinished(url, outcome)
-        case .audioLevel(let level):
-            audioLevel = level
+        case .audioLevel(let level): audioLevel = level
         }
     }
 
@@ -398,8 +394,7 @@ final class CameraController {
             #if DEBUG
                 debugReadout.thumbnailShown(after: CFAbsoluteTimeGetCurrent() - requestedAt)
             #endif
-        case .captured(let photo):
-            photoCaptured(photo)
+        case .captured(let photo): photoCaptured(photo)
         }
     }
 
@@ -682,13 +677,12 @@ final class CameraController {
     func capturePhoto() {
         shutterPresses += 1
         analysisPause.photoStarted()
-        let fileType = fileType, aspect = appliedAspect, flash = flash.available(hasFlash: hasFlash)
+        let format = stillFormat, flash = flash.available(hasFlash: hasFlash)
         let whiteBalance: WhiteBalanceSetting = manual && !auto.whiteBalance ? .kelvin(Int(whiteBalanceKelvin)) : .auto
         let requestedAt = CFAbsoluteTimeGetCurrent()
         capture.enqueue {
             $0.capturePhoto(
-                fileType: fileType, aspect: aspect, whiteBalance: whiteBalance, flash: flash,
-                requestedAt: requestedAt)
+                format, whiteBalance: whiteBalance, flash: flash, requestedAt: requestedAt)
         }
     }
 

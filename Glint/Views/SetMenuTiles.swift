@@ -44,7 +44,7 @@ enum SetPage: String, CaseIterable {
 
 extension SetMenu {
     enum Tile: CaseIterable {
-        case fileType, aspect, flash, minShutter
+        case fileType, aspect, look, flash, minShutter
         case resolution, frameRate, codec, encoding, recordingExposure, light
         case magnifier, focusAreas, subjectFocus, peakingShow, peakingMode, sensitivity, colour, lines
         case histogram, zebras, grid, level
@@ -68,6 +68,7 @@ extension SetMenu {
             case .toolRowVideo: "VIDEO"
             case .fileType: "FILE"
             case .aspect: "ASPECT"
+            case .look: "LOOK"
             case .resolution: "RESOLUTION"
             case .frameRate: "FRAME RATE"
             case .codec: "FORMAT"
@@ -85,7 +86,7 @@ extension SetMenu {
 
         var page: SetPage {
             switch self {
-            case .fileType, .aspect, .flash, .minShutter, .resolution, .frameRate, .codec, .encoding,
+            case .fileType, .aspect, .look, .flash, .minShutter, .resolution, .frameRate, .codec, .encoding,
                 .recordingExposure, .light:
                 .capture
             case .magnifier, .focusAreas, .subjectFocus, .peakingShow, .peakingMode, .sensitivity, .colour, .lines:
@@ -123,6 +124,7 @@ extension SetMenu {
             case .toolRowVideo: "Video tool row"
             case .fileType: "File type"
             case .aspect: "Aspect ratio"
+            case .look: "Look"
             case .resolution: "Video resolution"
             case .frameRate: "Frame rate"
             case .codec: "Video codec"
@@ -141,7 +143,7 @@ extension SetMenu {
         /// The capture mode a row is only for: the photo format in PHOTO, the video format in VIDEO.
         private var mode: CaptureMode? {
             switch self {
-            case .fileType, .aspect, .flash, .minShutter: .photo
+            case .fileType, .aspect, .look, .flash, .minShutter: .photo
             case .resolution, .frameRate, .codec, .encoding, .recordingExposure, .light: .video
             default: nil
             }

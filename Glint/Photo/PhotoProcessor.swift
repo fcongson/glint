@@ -34,13 +34,13 @@ struct PhotoProcessor: Sendable {
         var developTime = 0.0
         if photo.needsDevelopment {
             let t0 = CFAbsoluteTimeGetCurrent()
-            heic = await developer.develop(photo.data, aspect: photo.aspect, crop: photo.crop)
+            heic = await developer.develop(photo.data, aspect: photo.aspect, crop: photo.crop, look: photo.look)
             if let heic {
                 let size = Self.savedSize(
                     width: info.pixelWidth, height: info.pixelHeight, aspect: photo.aspect, crop: photo.crop)
                 info = info.saved(
                     pixelWidth: size?.width, pixelHeight: size?.height, crop: photo.crop,
-                    fileBytes: photo.keepsDNG ? info.fileBytes + heic.count : heic.count)
+                    fileBytes: photo.keepsDNG ? info.fileBytes + heic.count : heic.count, look: photo.look)
             } else {
                 report(photo.keepsDNG ? "Develop failed, saving DNG only" : "Develop failed, saving DNG")
             }

@@ -6,13 +6,13 @@ import Testing
 @Suite("Tool row choices")
 struct ToolRowChoicesTests {
     private func choices(_ control: ToolRowControl, aspect: AspectRatio = .fourThree) -> ToolRowChoices? {
-        ToolRowChoices(control: control, fileType: .heic, aspect: aspect, flash: .auto)
+        ToolRowChoices(control: control, fileType: .heic, aspect: aspect, look: .standard, flash: .auto)
     }
 
     @Test func onlyTheControlsWithMoreThanTwoSettingsHaveChoices() {
         for control in ToolRowControl.allCases {
             let has = choices(control) != nil
-            #expect(has == [.fileType, .aspect, .flash].contains(control), "\(control)")
+            #expect(has == [.fileType, .aspect, .look, .flash].contains(control), "\(control)")
         }
     }
 
@@ -23,6 +23,9 @@ struct ToolRowChoicesTests {
         #expect(try #require(choices(.fileType)).selected == 1)
         #expect(try #require(choices(.flash)).options.map(\.title) == ["Off", "Auto", "On"])
         #expect(try #require(choices(.flash)).selected == 1)
+        let looks = try #require(choices(.look))
+        #expect(looks.options.map(\.title) == ["Neutral", "Standard", "Muted", "Mono"])
+        #expect(looks.selected == 1)
     }
 
     @Test func aTouchPicksTheOptionWhoseShareOfTheTrackItIsOn() throws {

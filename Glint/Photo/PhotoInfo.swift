@@ -29,6 +29,8 @@ struct PhotoInfo: Sendable {
     private(set) var pixelWidth: Int?
     private(set) var pixelHeight: Int?
     private(set) var fileBytes: Int
+    /// The look a developed HEIC was given; nil for a DNG, a camera HEIC and a Neutral develop.
+    private(set) var look: Look?
 
     init(metadata: [String: Any], format: PhotoFormat, whiteBalance: WhiteBalanceSetting?, fileBytes: Int) {
         self.format = format
@@ -61,8 +63,11 @@ struct PhotoInfo: Sendable {
 
     /// The same info for the file actually saved, when it differs from the capture: a cropped HEIC is smaller
     /// than the sensor, and a developed HEIC is a different size on disk from the DNG it came from.
-    func saved(pixelWidth: Int?, pixelHeight: Int?, crop: CentreCrop = .whole, fileBytes: Int) -> PhotoInfo {
+    func saved(
+        pixelWidth: Int?, pixelHeight: Int?, crop: CentreCrop = .whole, fileBytes: Int, look: Look? = nil
+    ) -> PhotoInfo {
         var info = self
+        info.look = look == .neutral ? nil : look
         info.focalLength35mm = focalLength35mm.map { Int((Double($0) * crop.factor).rounded()) }
         info.pixelWidth = pixelWidth
         info.pixelHeight = pixelHeight

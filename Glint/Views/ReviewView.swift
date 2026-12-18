@@ -234,6 +234,7 @@ struct ReviewView: View {
         if let mm = info.focalLength35mm { rows.append(("FOCAL", "\(mm)mm")) }
         if let ev = info.exposureBias { rows.append(("EV", SettingsText.exposureBias(ev))) }
         if let whiteBalance = info.whiteBalance { rows.append(("WB", SettingsText.whiteBalance(whiteBalance))) }
+        if let look = info.look { rows.append(("LOOK", look.name.uppercased())) }
         return rows
     }
 }

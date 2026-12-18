@@ -16,8 +16,9 @@ struct ReviewImageRenderer: @unchecked Sendable {
     private let ciContext = CIContext(options: [.cacheIntermediates: false])
 
     /// Develops a Bayer DNG at full resolution into HEIC data, with the optional enhancements switched off so the
-    /// result looks like the RAW itself, cut to the lens's `crop` and then to `aspect`. Slow; run off the main actor.
-    func developHEIC(from dng: Data, aspect: AspectRatio, crop: CentreCrop = .whole) -> Data? {
+    /// result looks like the RAW itself, then given `look`, cut to the lens's `crop` and then to `aspect`. Slow; run
+    /// off the main actor.
+    func developHEIC(from dng: Data, aspect: AspectRatio, crop: CentreCrop = .whole, look: Look = .neutral) -> Data? {
         guard let filter = CIRAWFilter(imageData: dng, identifierHint: "com.adobe.raw-image") else { return nil }
         filter.luminanceNoiseReductionAmount = 0
         filter.colorNoiseReductionAmount = 0
@@ -27,8 +28,9 @@ struct ReviewImageRenderer: @unchecked Sendable {
         filter.moireReductionAmount = 0
         filter.boostAmount = 0
         filter.boostShadowAmount = 0
-        guard let image = filter.outputImage else { return nil }
-        return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: dng)
+        guard var image = filter.outputImage else { return nil }
+        if let table = LookTables.shared.table(for: look) { image = image.applying(table) }
+        return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: dng, look: look)
     }
 
     /// The camera's own HEIC (what's saved when Bayer RAW isn't offered, on some lenses) cropped to `aspect`, which
@@ -37,13 +39,13 @@ struct ReviewImageRenderer: @unchecked Sendable {
         guard !aspect.isFullSensor || crop != .whole,
             let image = CIImage(data: heic, options: [.applyOrientationProperty: true])
         else { return nil }
-        return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: heic)
+        return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: heic, look: .neutral)
     }
 
     /// Crops an upright image and writes it as HEIC carrying `metadataFrom`'s metadata.
-    private func encodeHEIC(_ developed: CIImage, aspect: AspectRatio, crop: CentreCrop, metadataFrom dng: Data)
-        -> Data?
-    {
+    private func encodeHEIC(
+        _ developed: CIImage, aspect: AspectRatio, crop: CentreCrop, metadataFrom dng: Data, look: Look
+    ) -> Data? {
         var image = developed
         guard let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) else { return nil }
         if !aspect.isFullSensor || crop != .whole {
@@ -65,17 +67,17 @@ struct ReviewImageRenderer: @unchecked Sendable {
         else { return nil }
         CGImageDestinationAddImage(
             destination, cgImage,
-            Self.developedProperties(from: dng, width: cgImage.width, height: cgImage.height, crop: crop)
+            Self.developedProperties(from: dng, width: cgImage.width, height: cgImage.height, crop: crop, look: look)
                 as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return output as Data
     }
 
     /// The DNG's metadata, adjusted for a developed image: the pixels are already upright (orientation 1) and may be
-    /// cropped (new dimensions), and the DNG-only fields don't apply.
-    static func developedProperties(from dng: Data, width: Int, height: Int, crop: CentreCrop = .whole)
-        -> [CFString: Any]
-    {
+    /// cropped (new dimensions), and the DNG-only fields don't apply. A look is named in the EXIF user comment.
+    static func developedProperties(
+        from dng: Data, width: Int, height: Int, crop: CentreCrop = .whole, look: Look = .neutral
+    ) -> [CFString: Any] {
         var properties: [CFString: Any] = [:]
         if let source = CGImageSourceCreateWithData(dng as CFData, nil),
             let copied = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
@@ -99,6 +101,11 @@ struct ReviewImageRenderer: @unchecked Sendable {
                     exif[kCGImagePropertyExifFocalLenIn35mmFilm] = Int((focal.doubleValue * crop.factor).rounded())
                 }
             }
+            properties[kCGImagePropertyExifDictionary] = exif
+        }
+        if look != .neutral {
+            var exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+            exif[kCGImagePropertyExifUserComment] = "Glint look: \(look.name)"
             properties[kCGImagePropertyExifDictionary] = exif
         }
         return properties

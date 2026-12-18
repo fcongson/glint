@@ -12,7 +12,7 @@ struct ToolRowLayoutTests {
     }
 
     @Test func eachModeCanHoldOnlyItsOwnControls() {
-        let photoOnly: [ToolRowControl] = [.fileType, .aspect, .flash]
+        let photoOnly: [ToolRowControl] = [.fileType, .aspect, .look, .flash]
         let videoOnly: [ToolRowControl] = [.exposureLock, .light]
         for control in photoOnly {
             #expect(control.isAvailable(in: .photo) && !control.isAvailable(in: .video))
