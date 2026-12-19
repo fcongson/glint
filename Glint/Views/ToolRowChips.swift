@@ -115,7 +115,7 @@ struct ToolRowChip: View {
         return Chip(
             shown.short, label: control.name, value: value, isOn: shown != .neutral, isDimmed: !cam.canChooseLook,
             compact: true, onLongPress: { openChoices(control) }, onHoldDrag: slideChoices
-        ) { cam.looks.select(shown.next) }
+        ) { cam.looks.select(cam.looks.next) }
         .accessibilityAdjustableAction(adjust)
     }
 
@@ -174,14 +174,14 @@ struct ToolRowChip: View {
 /// What the chips with more than two settings share between the slider and a VoiceOver swipe on the chip.
 extension CameraController {
     func choices(for control: ToolRowControl) -> ToolRowChoices? {
-        ToolRowChoices(control: control, fileType: fileType, aspect: aspect, look: looks.selected, flash: flash)
+        ToolRowChoices(control: control, fileType: fileType, aspect: aspect, looks: looks.selection, flash: flash)
     }
 
     func choose(_ index: Int, for control: ToolRowControl) {
         switch control {
         case .fileType: setFileType(PhotoFileType.allCases[index])
         case .aspect: setAspect(AspectRatio.allCases[index])
-        case .look: looks.select(Look.all[index])
+        case .look: looks.select(looks.selection.choices[index])
         case .flash: setFlash(FlashSetting.allCases[index])
         default: break
         }

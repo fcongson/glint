@@ -5,14 +5,33 @@ import os
 /// A colour and tone treatment baked into a developed HEIC, like a film simulation. Neutral has no table: it is the
 /// plain develop.
 struct Look: Identifiable, Equatable, Hashable, Sendable {
+    enum Kind: Sendable { case builtIn, imported }
+
     let id: String
     let name: String
     /// What it looks like, in a few words, for the picker and VoiceOver.
     let summary: String
     /// Three or four letters, for the tool row chip.
     let short: String
-    /// The `.cube` file in the app's resources, without its extension. Nil for Neutral.
+    /// The `.cube` file in the app's resources, without its extension. Nil for Neutral and for imports, whose
+    /// tables are in the `LookStore`.
     let resource: String?
+    let kind: Kind
+    /// The colour the look's table expects (`InputSpace`).
+    let inputSpace: InputSpace
+
+    init(
+        id: String, name: String, summary: String, short: String, resource: String?, kind: Kind = .builtIn,
+        inputSpace: InputSpace = .glintNeutral
+    ) {
+        self.id = id
+        self.name = name
+        self.summary = summary
+        self.short = short
+        self.resource = resource
+        self.kind = kind
+        self.inputSpace = inputSpace
+    }
 
     static let neutral = Look(
         id: "neutral", name: "Neutral", summary: "Flat, as the sensor saw it", short: "NEU", resource: nil)
@@ -26,42 +45,50 @@ struct Look: Identifiable, Equatable, Hashable, Sendable {
         id: "mono", name: "Mono", summary: "Black and white with a gentle curve", short: "MONO",
         resource: "GlintMono")
 
-    /// Every look Glint offers, in the order the picker shows them.
-    static let all: [Look] = [.neutral, .standard, .muted, .mono]
+    /// The looks Glint ships, in the order the picker starts with. Imported looks join them in a `LookCatalog`.
+    static let builtIn: [Look] = [.neutral, .standard, .muted, .mono]
 
     /// What a new install starts on; saved settings that predate looks keep `neutral`.
     static let newInstall = Look.standard
 
-    static func withID(_ id: String?) -> Look? { all.first { $0.id == id } }
+    static func imported(id: String, name: String, inputSpace: InputSpace) -> Look {
+        Look(
+            id: id, name: name, summary: "Imported, \(inputSpace.name)",
+            short: String(name.filter { !$0.isWhitespace }.prefix(4)).uppercased(), resource: nil, kind: .imported,
+            inputSpace: inputSpace)
+    }
 
     private static let commentPrefix = "Glint look: "
 
     /// What a developed HEIC carries in its EXIF user comment, so the look can be read back from the file.
     var comment: String { Self.commentPrefix + name }
 
+    /// The look a photo says it was developed with. A built-in is found by name; any other name is an imported look,
+    /// which may have been renamed or deleted since, so it is known only by that name.
     static func fromComment(_ comment: String?) -> Look? {
         guard let comment, comment.hasPrefix(commentPrefix) else { return nil }
-        let name = comment.dropFirst(commentPrefix.count)
-        return all.first { $0.name == name }
+        let name = String(comment.dropFirst(commentPrefix.count))
+        guard !name.isEmpty else { return nil }
+        return builtIn.first { $0.name == name } ?? .imported(id: "", name: name, inputSpace: .glintNeutral)
     }
-
-    /// The look after this one in the picker, going back to the first after the last.
-    var next: Look { Self.all[((Self.all.firstIndex(of: self) ?? 0) + 1) % Self.all.count] }
 }
 
 /// The parsed tables, each read from the bundle once.
 final class LookTables: @unchecked Sendable {
-    static let shared = LookTables(bundle: .main)
+    static let shared = LookTables(bundle: .main, store: .shared)
 
     private let bundle: Bundle
-    private let cache = OSAllocatedUnfairLock(initialState: [String: CubeLUT]())
+    private let store: LookStore?
+    private let cache = OSAllocatedUnfairLock(initialState: [String: LookTable]())
 
-    init(bundle: Bundle) {
+    init(bundle: Bundle, store: LookStore? = nil) {
         self.bundle = bundle
+        self.store = store
     }
 
     /// The table for `look`; nil for Neutral, and for a look whose file is missing or unreadable (logged).
-    func table(for look: Look) -> CubeLUT? {
+    func table(for look: Look) -> LookTable? {
+        if look.kind == .imported { return importedTable(look.id) }
         guard let resource = look.resource else { return nil }
         if let cached = cache.withLock({ $0[resource] }) { return cached }
         guard let url = bundle.url(forResource: resource, withExtension: "cube"),
@@ -83,17 +110,49 @@ final class LookTables: @unchecked Sendable {
     }
 }
 
+extension LookTables {
+    private func importedTable(_ id: String) -> LookTable? {
+        guard let store else { return nil }
+        let key = "import:" + id
+        if let cached = cache.withLock({ $0[key] }) { return cached }
+        guard let table = store.table(id: id) else { return nil }
+        cache.withLock { $0[key] = table }
+        return table
+    }
+
+    /// Lets go of a deleted look's table.
+    func forget(_ id: String) { cache.withLock { $0["import:" + id] = nil } }
+}
+
 extension CIImage {
-    /// The image with `table` applied. The table is read as Display P3, which is what Glint writes and what the
-    /// looks are graded in; Core Image converts to it first.
-    func applying(_ table: CubeLUT) -> CIImage {
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.displayP3),
-            let filter = CIFilter(name: "CIColorCubeWithColorSpace")
-        else { return self }
+    /// The image with `table` applied, in the space the table expects (`InputSpace`). Core Image converts into that
+    /// space first and back after, so a P3 photo goes through an sRGB table as sRGB. A table over a range other
+    /// than 0…1 first has that range scaled onto 0…1; a 1D curve is the whole table, a cube is looked up after.
+    func applying(_ table: LookTable, in space: InputSpace = .glintNeutral) -> CIImage {
+        switch table.body {
+        case .curve(_, let data):
+            return curves(data, over: table.domain, in: space)
+        case .cube(let size, let data):
+            let input = table.usesDefaultDomain ? self : curves(Self.identityCurve, over: table.domain, in: space)
+            guard let filter = CIFilter(name: "CIColorCubeWithColorSpace") else { return self }
+            filter.setValue(input, forKey: kCIInputImageKey)
+            filter.setValue(size, forKey: "inputCubeDimension")
+            filter.setValue(data, forKey: "inputCubeData")
+            filter.setValue(space.colorSpace, forKey: "inputColorSpace")
+            return filter.outputImage ?? self
+        }
+    }
+
+    /// Two points, 0 and 1, which over a domain scale it onto 0…1.
+    private static let identityCurve = [Float]([0, 0, 0, 1, 1, 1]).withUnsafeBytes { Data($0) }
+
+    private func curves(_ data: Data, over domain: ClosedRange<Float>, in space: InputSpace) -> CIImage {
+        guard let filter = CIFilter(name: "CIColorCurves") else { return self }
         filter.setValue(self, forKey: kCIInputImageKey)
-        filter.setValue(table.size, forKey: "inputCubeDimension")
-        filter.setValue(table.data, forKey: "inputCubeData")
-        filter.setValue(colorSpace, forKey: "inputColorSpace")
+        filter.setValue(data, forKey: "inputCurvesData")
+        filter.setValue(
+            CIVector(x: CGFloat(domain.lowerBound), y: CGFloat(domain.upperBound)), forKey: "inputCurvesDomain")
+        filter.setValue(space.colorSpace, forKey: "inputColorSpace")
         return filter.outputImage ?? self
     }
 }

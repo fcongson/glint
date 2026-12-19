@@ -46,9 +46,12 @@ extension SetMenu {
         case .look:
             // A look is baked into the HEIC, so RAW has none to give.
             SettingRow(
-                tile: tile, options: Look.all.map { (title: $0.name, value: $0) }, selection: cam.looks.selected,
+                tile: tile, options: cam.looks.selection.choices.map { (title: $0.name, value: $0) },
+                selection: cam.looks.selected,
                 onSelect: { cam.looks.select($0) }, spoken: { "\($0.name), \($0.summary)" },
                 isAvailable: { _ in cam.canChooseLook })
+        case .manageLooks:
+            LooksSummary(tile: tile, library: cam.looks.library) { managingLooks = true }
         case .flash:
             // Greyed out on a lens with no flash, where Off is all there is.
             SettingRow(

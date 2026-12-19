@@ -1,32 +1,66 @@
 import Foundation
 
-/// A 3D colour lookup table as Core Image wants it: `size`³ entries of red, green, blue, alpha floats, red varying
-/// fastest, as a `.cube` file lists them.
-struct CubeLUT: Sendable, Equatable {
-    let size: Int
-    let title: String?
-    let data: Data
+/// What a `.cube` file holds, ready for Core Image: a 3D cube (`size`³ entries of red, green, blue, alpha floats,
+/// red varying fastest, as the file lists them) or a 1D curve (`count` entries of red, green, blue floats), and the
+/// range of input values the table covers, 0…1 unless the file says otherwise.
+struct LookTable: Sendable, Equatable, Codable {
+    enum Body: Sendable, Equatable, Codable {
+        case cube(size: Int, data: Data)
+        case curve(count: Int, data: Data)
+    }
 
-    var entryCount: Int { size * size * size }
+    let title: String?
+    let domain: ClosedRange<Float>
+    let body: Body
+
+    var cubeSize: Int? {
+        if case .cube(let size, _) = body { size } else { nil }
+    }
+
+    var curveCount: Int? {
+        if case .curve(let count, _) = body { count } else { nil }
+    }
+
+    var data: Data {
+        switch body {
+        case .cube(_, let data), .curve(_, let data): data
+        }
+    }
+
+    var usesDefaultDomain: Bool { domain == 0...1 }
+
+    /// Whether the numbers are as many as the size says, so a damaged file can't be handed to Core Image.
+    var isConsistent: Bool {
+        switch body {
+        case .cube(let size, let data):
+            CubeParser.sizeRange.contains(size) && data.count == size * size * size * 4 * MemoryLayout<Float>.size
+        case .curve(let count, let data):
+            CubeParser.curveRange.contains(count) && data.count == count * 3 * MemoryLayout<Float>.size
+        }
+    }
 }
 
+private enum TableKind { case cube, curve }
+
 enum CubeParseError: Error, Equatable {
-    case tooLarge  // the file, or the cube it declares
+    case tooLarge  // the file, or the table it declares
     case missingSize
-    case unsupported(String)  // a 1D table, or an input domain other than 0…1
+    case unsupported(String)  // 1D and 3D tables in one file, or an input domain that differs between channels
     case malformed(line: Int)
     case wrongEntryCount(expected: Int, found: Int)
     case notFinite
 }
 
 /// Reads `.cube` text. The file is untrusted, so every limit is checked and a bad file is an error, never a crash.
-/// Handles `TITLE`, `LUT_3D_SIZE` and comments; a 1D table or a `DOMAIN_MIN`/`DOMAIN_MAX` other than 0…1 isn't
-/// supported yet and is refused by name.
+/// Handles `TITLE`, `LUT_3D_SIZE`, `LUT_1D_SIZE`, `DOMAIN_MIN`, `DOMAIN_MAX` and comments. A file with both a 1D and
+/// a 3D table is refused by name, since the order of their entries isn't something to guess; so is a domain that
+/// differs between red, green and blue.
 enum CubeParser {
     static let maxFileBytes = 10_000_000
     static let sizeRange = 2...65
+    static let curveRange = 2...65_536
 
-    static func parse(_ text: String) throws -> CubeLUT {
+    static func parse(_ text: String) throws -> LookTable {
         guard text.utf8.count <= maxFileBytes else { throw CubeParseError.tooLarge }
         var reader = Reader()
         for (index, raw) in text.split(whereSeparator: \.isNewline).enumerated() {
@@ -38,17 +72,22 @@ enum CubeParser {
     }
 
     private struct Reader {
-        var size: Int?
+        var kind: TableKind?
+        var size = 0
+        var entries = 0  // how many the declared size asks for
         var title: String?
+        var domainMin: [Float] = [0, 0, 0]
+        var domainMax: [Float] = [1, 1, 1]
         var values: [Float] = []
 
         mutating func read(_ line: String, number: Int) throws {
             let words = line.split(whereSeparator: \.isWhitespace)
             switch words[0] {
             case "TITLE": title = Self.title(of: line)
-            case "LUT_3D_SIZE": try setSize(words, number: number)
-            case "LUT_1D_SIZE": throw CubeParseError.unsupported("1D tables")
-            case "DOMAIN_MIN", "DOMAIN_MAX": try checkDomain(words, number: number)
+            case "LUT_3D_SIZE": try setSize(words, number: number, kind: .cube)
+            case "LUT_1D_SIZE": try setSize(words, number: number, kind: .curve)
+            case "DOMAIN_MIN": domainMin = try Self.triple(words, number: number)
+            case "DOMAIN_MAX": domainMax = try Self.triple(words, number: number)
             default: try addEntry(words, number: number)
             }
         }
@@ -58,41 +97,52 @@ enum CubeParser {
                 .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
         }
 
-        private mutating func setSize(_ words: [Substring], number: Int) throws {
+        private mutating func setSize(_ words: [Substring], number: Int, kind new: TableKind) throws {
             guard words.count == 2, let n = Int(words[1]) else { throw CubeParseError.malformed(line: number) }
-            guard sizeRange.contains(n) else { throw CubeParseError.tooLarge }
+            if let kind, kind != new { throw CubeParseError.unsupported("1D and 3D tables in one file") }
+            guard (new == .cube ? CubeParser.sizeRange : CubeParser.curveRange).contains(n) else {
+                throw CubeParseError.tooLarge
+            }
+            kind = new
             size = n
-            values.reserveCapacity(n * n * n * 4)
+            entries = new == .cube ? n * n * n : n
+            values.reserveCapacity(entries * (new == .cube ? 4 : 3))
         }
 
-        private func checkDomain(_ words: [Substring], number: Int) throws {
-            let expected: Float = words[0] == "DOMAIN_MIN" ? 0 : 1
+        private static func triple(_ words: [Substring], number: Int) throws -> [Float] {
             let parsed = words.dropFirst().compactMap { Float($0) }
             guard words.count == 4, parsed.count == 3 else { throw CubeParseError.malformed(line: number) }
-            guard parsed.allSatisfy({ $0 == expected }) else { throw CubeParseError.unsupported("input domains") }
+            guard parsed.allSatisfy(\.isFinite) else { throw CubeParseError.notFinite }
+            return parsed
         }
 
+        private var width: Int { kind == .cube ? 4 : 3 }
+
         private mutating func addEntry(_ words: [Substring], number: Int) throws {
-            guard let size else { throw CubeParseError.missingSize }
+            guard kind != nil else { throw CubeParseError.missingSize }
             let parsed = words.compactMap { Float($0) }
             guard words.count == 3, parsed.count == 3 else { throw CubeParseError.malformed(line: number) }
             guard parsed.allSatisfy(\.isFinite) else { throw CubeParseError.notFinite }
-            let expected = size * size * size
-            guard values.count < expected * 4 else {
-                throw CubeParseError.wrongEntryCount(expected: expected, found: values.count / 4 + 1)
+            guard values.count < entries * width else {
+                throw CubeParseError.wrongEntryCount(expected: entries, found: values.count / width + 1)
             }
             values.append(contentsOf: parsed)
-            values.append(1)
+            if kind == .cube { values.append(1) }
         }
 
-        func finish() throws -> CubeLUT {
-            guard let size else { throw CubeParseError.missingSize }
-            let expected = size * size * size
-            guard values.count == expected * 4 else {
-                throw CubeParseError.wrongEntryCount(expected: expected, found: values.count / 4)
+        func finish() throws -> LookTable {
+            guard let kind else { throw CubeParseError.missingSize }
+            guard values.count == entries * width else {
+                throw CubeParseError.wrongEntryCount(expected: entries, found: values.count / width)
             }
-            return CubeLUT(
-                size: size, title: title?.isEmpty == false ? title : nil, data: values.withUnsafeBytes { Data($0) })
+            guard Set(domainMin).count == 1, Set(domainMax).count == 1 else {
+                throw CubeParseError.unsupported("input domains that differ between channels")
+            }
+            guard domainMin[0] < domainMax[0] else { throw CubeParseError.unsupported("an empty input domain") }
+            let data = values.withUnsafeBytes { Data($0) }
+            let body: LookTable.Body = kind == .cube ? .cube(size: size, data: data) : .curve(count: size, data: data)
+            return LookTable(
+                title: title?.isEmpty == false ? title : nil, domain: domainMin[0]...domainMax[0], body: body)
         }
     }
 }
