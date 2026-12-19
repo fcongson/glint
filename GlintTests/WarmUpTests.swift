@@ -57,8 +57,8 @@ struct WarmUpTests {
         #expect(cropped == CGSize(width: full.width / 2, height: full.height / 2), "whole frame \(full)")
     }
 
-    /// The average of a HEIC's pixels, each channel 0…1, from a small downscaled copy.
-    private func averageColour(of heic: Data) throws -> [Double] {
+    /// A small downscaled copy of a HEIC as RGBA bytes in Display P3.
+    private func thumbnailPixels(of heic: Data) throws -> [UInt8] {
         let source = try #require(CGImageSourceCreateWithData(heic as CFData, nil))
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 32,
@@ -71,7 +71,13 @@ struct WarmUpTests {
                 data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8,
                 bytesPerRow: image.width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        let count = Double(image.width * image.height)
+        return pixels
+    }
+
+    /// The average of a HEIC's pixels, each channel 0…1, from a small downscaled copy.
+    private func averageColour(of heic: Data) throws -> [Double] {
+        let pixels = try thumbnailPixels(of: heic)
+        let count = Double(pixels.count / 4)
         return (0..<3).map { channel in
             stride(from: channel, to: pixels.count, by: 4).reduce(0.0) { $0 + Double(pixels[$1]) } / count / 255
         }

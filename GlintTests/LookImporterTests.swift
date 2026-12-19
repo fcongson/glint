@@ -42,6 +42,32 @@ struct LookImporterTests {
         #expect(throws: LookImportError.invalid(.malformed(line: 2))) { try self.prepare("LUT_3D_SIZE 2\n0 0") }
     }
 
+    private func file(_ contents: Data, name: String = "Warm.cube") throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent(name)
+        try contents.write(to: url)
+        return url
+    }
+
+    @Test func aFileIsReadFromItsURLAndNamedAfterIt() async throws {
+        let url = try file(Data(CubeParserTests.identityText(size: 2).utf8))
+        let draft = try await LookImporter.load(from: url)
+        #expect(draft.name == "Warm" && draft.table.cubeSize == 2)
+    }
+
+    @Test func aMissingFileIsUnreadableAndABadOneKeepsItsReason() async throws {
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).cube")
+        await #expect(throws: LookImportError.unreadable) { try await LookImporter.load(from: missing) }
+        let bad = try file(Data("LUT_3D_SIZE 2\n0 0".utf8))
+        await #expect(throws: LookImportError.invalid(.malformed(line: 2))) { try await LookImporter.load(from: bad) }
+    }
+
+    @Test func aFileOverTheLimitIsRefusedBeforeItIsRead() async throws {
+        let big = try file(Data(count: CubeParser.maxFileBytes + 1))
+        await #expect(throws: LookImportError.invalid(.tooLarge)) { try await LookImporter.load(from: big) }
+    }
+
     @Test func everyErrorHasAPlainMessage() {
         let errors: [LookImportError] = [
             .notText, .unreadable, .full, .notAvailable, .couldNotSave, .invalid(.tooLarge), .invalid(.missingSize),

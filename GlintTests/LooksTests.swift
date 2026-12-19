@@ -1,4 +1,5 @@
 import CoreImage
+import Foundation
 import ImageIO
 import Testing
 
@@ -34,6 +35,43 @@ struct LooksTests {
             #expect(table.cubeSize == 33)
         }
         #expect(LookTables.shared.table(for: .neutral) == nil)
+    }
+
+    @Test func anImportedLooksTableIsLoadedFromTheStoreKeptAndForgotten() throws {
+        let store = LookStore(
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent("tables-\(UUID().uuidString)"))
+        let look = Look.imported(id: UUID().uuidString, name: "Mine", inputSpace: .srgb)
+        let tables = LookTables(bundle: .main, store: store)
+        #expect(tables.table(for: look) == nil)
+        let table = try CubeParser.parse(CubeParserTests.identityText(size: 3))
+        try store.write(table, id: look.id)
+        #expect(tables.table(for: look) == table)
+        store.remove(id: look.id)
+        #expect(tables.table(for: look) == table, "kept once read")
+        tables.forget(look.id)
+        #expect(tables.table(for: look) == nil)
+        #expect(LookTables(bundle: .main).table(for: look) == nil, "no store, no imports")
+    }
+
+    @Test func theDevelopAppliesALooksTableInTheSpaceTheLookAsksFor() throws {
+        let tables = LookTables(bundle: .main)
+        let asSRGB = Look(
+            id: "x", name: "Standard in sRGB", summary: "", short: "X", resource: "GlintStandard", inputSpace: .srgb)
+        let saturated = CIImage(color: CIColor(red: 0.9, green: 0.2, blue: 0.1)).cropped(
+            to: CGRect(x: 0, y: 0, width: 4, height: 4))
+        func pixel(_ look: Look) throws -> [UInt8] {
+            let image = ReviewImageRenderer.applying(look, to: saturated, tables: tables)
+            var out = [UInt8](repeating: 0, count: 4)
+            context.render(
+                image, toBitmap: &out, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8,
+                colorSpace: CGColorSpace(name: CGColorSpace.displayP3))
+            return out
+        }
+        #expect(try pixel(.neutral) == pixel(.neutral))
+        let own = try pixel(.standard), other = try pixel(asSRGB)
+        #expect(zip(own, other).contains { abs(Int($0) - Int($1)) >= 2 }, "\(own) against \(other)")
+        let plain = ReviewImageRenderer.applying(.neutral, to: saturated, tables: tables)
+        #expect(plain.extent == saturated.extent)
     }
 
     @Test func aTableIsReadOnceAndKept() throws {
