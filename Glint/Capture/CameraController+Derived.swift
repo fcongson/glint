@@ -12,6 +12,9 @@ extension CameraController {
             .shutterDenominator
     }
 
+    /// The shutter speeds the ruler offers: what this camera can reach, and in VIDEO nothing slower than a frame.
+    var shutterStops: [Double] { limits.shutterStops(frameRate: captureMode == .video ? videoFormat.frameRate : nil) }
+
     /// The crop that will really be applied. A RAW photo is a DNG, which always keeps the full sensor, so while FILE
     /// is RAW the chosen aspect is kept for later but does nothing (HEIC and RAW+HEIC crop the HEIC).
     var appliedAspect: AspectRatio { fileType == .raw ? .fourThree : aspect }

@@ -41,7 +41,7 @@ extension CaptureSession {
             session.addOutput(output)
         }
         setConnections()
-        session.commitConfiguration()
+        commitConfiguration()
         restoreAfterReconfiguration()
         if on { faceDetector.selectFaces() }
     }

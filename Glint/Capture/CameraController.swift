@@ -21,8 +21,7 @@ final class CameraController {
     private(set) var manual = false
     private(set) var iso: Float = 100
     private(set) var shutterDenominator: Double = 125  // 1/x seconds
-    private(set) var minISO: Float = 25
-    private(set) var maxISO: Float = 1600
+    private(set) var limits = ExposureLimits()
     private(set) var isRecording = false  // true only once the movie output confirms recording has started
     private(set) var recordingStartedAt: Date?
     /// Manual focus is only used in manual mode; auto mode always autofocuses. The choice is kept, so returning to
@@ -331,7 +330,7 @@ final class CameraController {
         case .autoValues(let autoISO, let shutterSeconds):
             // Shown as the nearest ruler stop, which is also where manual picks up if the A is turned off.
             if let autoISO, auto.iso {
-                iso = ExposureScale.nearest(autoISO, in: ExposureScale.isoStops(min: minISO, max: maxISO))
+                iso = ExposureScale.nearest(autoISO, in: limits.isoStops)
             }
             if let shutterSeconds, auto.shutter, shutterSeconds > 0 {
                 shutterDenominator = ExposureScale.nearest(1 / shutterSeconds, in: ExposureScale.shutterDenominators)
@@ -400,9 +399,8 @@ final class CameraController {
 
     func apply(_ device: DeviceInfo) {
         currentLensID = device.lensID
-        minISO = device.minISO
-        maxISO = device.maxISO
-        iso = ExposureScale.nearest(iso, in: ExposureScale.isoStops(min: minISO, max: maxISO))
+        limits = device.limits
+        iso = ExposureScale.nearest(iso, in: limits.isoStops)
         aperture = device.aperture
         hasFlash = device.hasFlash
         hasVideoLight = device.hasTorch
@@ -574,7 +572,7 @@ final class CameraController {
     private func sendAnalysis() {
         let histogram = aids.isHistogramEnabled, rgb = aids.histogramStyle == .rgb
         let viewfinder = aids.viewfinderSettings(isAutofocus: isAutofocus)
-        let subjects = aids.subjectFocusWanted(isAutofocus: isAutofocus)
+        let subjects = aids.subjectFocusNeed(isAutofocus: isAutofocus)
         capture.enqueue { $0.setAnalysis(histogram: histogram, rgb: rgb, viewfinder: viewfinder, subjects: subjects) }
     }
 

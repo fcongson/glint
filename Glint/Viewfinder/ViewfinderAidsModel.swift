@@ -196,12 +196,15 @@ final class ViewfinderAidsModel {
         analysisChanged()
     }
 
-    /// Whether subject detection should run: on, in continuous autofocus (a lens focused by hand has no subject to
-    /// follow) and not paused. Also tells the subject model, which clears itself when this turns off.
-    func subjectFocusWanted(isAutofocus: Bool) -> Bool {
-        let wanted = isSubjectFocusEnabled && isAutofocus && !isAnalysisPaused
-        subjects.setActive(wanted)
-        return wanted
+    /// What subject autofocus needs from the camera: detection runs when it's on, in continuous autofocus (a lens
+    /// focused by hand has no subject to follow) and not paused; the face output stays attached through a pause,
+    /// since adding or removing it reconfigures the session, and a photo taken just after is auto-exposed
+    /// (`ReconfigureSettling`). Also tells the subject model, which clears itself when detection turns off.
+    func subjectFocusNeed(isAutofocus: Bool) -> SubjectNeed {
+        let on = isSubjectFocusEnabled && isAutofocus
+        let need = SubjectNeed(detecting: on && !isAnalysisPaused, faceOutput: on)
+        subjects.setActive(need.detecting)
+        return need
     }
 
     // MARK: Magnifier

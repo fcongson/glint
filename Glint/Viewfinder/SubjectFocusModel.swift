@@ -2,6 +2,13 @@ import CoreGraphics
 import Foundation
 import Observation
 
+/// What subject autofocus asks of the capture session: whether to look for a subject, and whether the camera's face
+/// output stays attached.
+struct SubjectNeed: Sendable, Equatable {
+    var detecting: Bool
+    var faceOutput: Bool
+}
+
 /// Who autofocus follows: takes the faces and bodies the camera reports, lets `SubjectSelector` choose, and tells the
 /// camera where to focus. Also what the subject box over the viewfinder shows.
 ///

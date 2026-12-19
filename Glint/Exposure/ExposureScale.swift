@@ -30,8 +30,17 @@ enum ExposureScale {
         return stops.isEmpty ? [min] : stops
     }
 
-    /// The series starts on a full stop (1/8) with three steps per stop.
-    static func isFullStopShutter(index: Int) -> Bool { index.isMultiple(of: 3) }
+    /// The shutter stops between the fastest and slowest exposure (seconds) a camera reaches. Never empty: falls
+    /// back to the stop nearest the slowest.
+    static func shutterStops(fastest: Double, slowest: Double) -> [Double] {
+        let stops = shutterDenominators.filter { 1 / $0 >= fastest * 0.999 && 1 / $0 <= slowest * 1.001 }
+        return stops.isEmpty ? [nearestShutter(1 / slowest)] : stops
+    }
+
+    /// 1/8, 1/15, 1/30 … the stops a whole stop apart, with two steps between.
+    static func isFullStopShutter(denominator: Double) -> Bool { fullStopShutters.contains(denominator) }
+
+    private static let fullStopShutters: Set<Double> = [8, 15, 30, 60, 125, 250, 500, 1000, 2000, 4000, 8000]
 
     /// 50, 100, 200, 400 …
     static func isFullStopISO(_ iso: Float) -> Bool {

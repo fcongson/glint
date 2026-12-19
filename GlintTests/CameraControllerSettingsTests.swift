@@ -219,7 +219,29 @@ struct CameraControllerSettingsTests {
 extension CameraControllerSettingsTests {
     private func device(minISO: Float, maxISO: Float) -> DeviceInfo {
         DeviceInfo(
-            lensID: "wide", minISO: minISO, maxISO: maxISO, aperture: 1.6, hasFlash: true, hasTorch: true)
+            lensID: "wide", limits: ExposureLimits(minISO: minISO, maxISO: maxISO), aperture: 1.6, hasFlash: true,
+            hasTorch: true)
+    }
+
+    @Test func theShutterRulerFollowsWhatTheCameraReports() throws {
+        let cam = CameraController(defaults: try emptyDefaults())
+        #expect(cam.shutterStops.first == 8)
+        cam.apply(
+            DeviceInfo(
+                lensID: "wide",
+                limits: ExposureLimits(minISO: 50, maxISO: 1600, fastestShutter: 1.0 / 2000, slowestShutter: 1.0 / 30),
+                aperture: 1.6, hasFlash: true, hasTorch: true))
+        #expect(cam.shutterStops.first == 30)
+        #expect(cam.shutterStops.last == 2000)
+    }
+
+    @Test func videoOffersNoShutterSlowerThanAFrame() throws {
+        let cam = CameraController(defaults: try emptyDefaults())
+        #expect(cam.shutterStops.first == 8)
+        cam.setCaptureMode(.video)
+        let slowest = try #require(cam.shutterStops.first)
+        #expect(slowest >= Double(cam.videoFormat.frameRate))
+        #expect(cam.shutterStops.last == 8000)
     }
 
     @Test func aLensRangeThatEndsBetweenStopsLeavesISOOnAStop() throws {

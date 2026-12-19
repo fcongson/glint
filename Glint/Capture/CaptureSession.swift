@@ -45,6 +45,7 @@ actor CaptureSession {
     var videoFormat = VideoFormat()
     var minShutter = MinimumShutter.State()  // SET's MIN SHUTTER, and whether ISO has run out under it
     var exposureFrozen = false  // video's "exposure while recording: locked"
+    var lastReconfiguredAt: CFAbsoluteTime = 0  // see `ReconfigureSettling`
     var exposureQueue = ExposureQueue()  // custom exposure changes go one at a time; see `requestExposure`
     var audioMeterTask: Task<Void, Never>?
     var micInput: AVCaptureDeviceInput?  // attached only in VIDEO, see `setMicrophone`
@@ -134,7 +135,7 @@ actor CaptureSession {
         addOutputs()
         updateResponsiveCapture()
         if #available(iOS 26.0, *) { configureDeferredStart() }
-        session.commitConfiguration()
+        commitConfiguration()
 
         let info = applyDeviceSettings(wide)
         observeSession()
@@ -229,6 +230,12 @@ actor CaptureSession {
         }
     }
 
+    /// Every reconfiguration ends here, so a photo taken just after can wait for the camera to settle.
+    func commitConfiguration() {
+        session.commitConfiguration()
+        lastReconfiguredAt = CFAbsoluteTimeGetCurrent()
+    }
+
     /// What a session reconfiguration can reset, so call it after every `commitConfiguration()`: the mic input
     /// puts the audio session in record mode, which silences the Taptic Engine by default; rebuilt connections
     /// come back enabled, so preview frames would flow to the analysis output when nothing wants them; and the
@@ -289,8 +296,11 @@ actor CaptureSession {
         faceDetector.selectFaces()
         applyVideoLight()
         return DeviceInfo(
-            lensID: Lens.id(deviceID: d.uniqueID, crop: lensCrop), minISO: d.activeFormat.minISO,
-            maxISO: d.activeFormat.maxISO,
+            lensID: Lens.id(deviceID: d.uniqueID, crop: lensCrop),
+            limits: ExposureLimits(
+                minISO: d.activeFormat.minISO, maxISO: d.activeFormat.maxISO,
+                fastestShutter: d.activeFormat.minExposureDuration.seconds,
+                slowestShutter: d.activeFormat.maxExposureDuration.seconds),
             aperture: d.lensAperture, hasFlash: d.hasFlash, hasTorch: d.hasTorch)
     }
 

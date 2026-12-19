@@ -4,9 +4,19 @@ import Testing
 
 struct ExposureScaleTests {
     @Test func shutterFullStopsAreEveryThirdStep() {
-        let stops = ExposureScale.shutterDenominators
-        let full = stops.indices.filter(ExposureScale.isFullStopShutter(index:)).map { stops[$0] }
+        let full = ExposureScale.shutterDenominators.filter { ExposureScale.isFullStopShutter(denominator: $0) }
         #expect(full == [8, 15, 30, 60, 125, 250, 500, 1000, 2000, 4000, 8000])
+    }
+
+    @Test func shutterStopsAreLimitedToTheCamerasRange() {
+        let stops = ExposureScale.shutterStops(fastest: 1.0 / 1000, slowest: 1.0 / 15)
+        #expect(stops.first == 15)
+        #expect(stops.last == 1000)
+        #expect(ExposureScale.shutterStops(fastest: 1.5e-5, slowest: 1) == ExposureScale.shutterDenominators)
+    }
+
+    @Test func shutterStopsFallBackToTheSlowestWhenNoneFit() {
+        #expect(ExposureScale.shutterStops(fastest: 1.0 / 4500, slowest: 1.0 / 4400) == [4000])
     }
 
     @Test func isoFullStopsAreDoublings() {

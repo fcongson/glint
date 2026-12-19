@@ -22,7 +22,7 @@ extension CaptureSession {
         }
         updateResponsiveCapture()
         setConnections()
-        session.commitConfiguration()
+        commitConfiguration()
         if !video {
             raisedMaxFrameDuration = false  // the preset put the format's defaults back
             if frameRateReduced { applyFrameRateLimit(d) }
