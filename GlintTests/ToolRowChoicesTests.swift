@@ -6,7 +6,9 @@ import Testing
 @Suite("Tool row choices")
 struct ToolRowChoicesTests {
     private func choices(_ control: ToolRowControl, aspect: AspectRatio = .fourThree) -> ToolRowChoices? {
-        ToolRowChoices(control: control, fileType: .heic, aspect: aspect, look: .standard, flash: .auto)
+        ToolRowChoices(
+            control: control, fileType: .heic, aspect: aspect,
+            looks: LookSelection(selected: .standard, choices: Look.builtIn), flash: .auto)
     }
 
     @Test func onlyTheControlsWithMoreThanTwoSettingsHaveChoices() {

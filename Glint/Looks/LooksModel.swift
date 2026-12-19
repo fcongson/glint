@@ -1,16 +1,45 @@
 import Observation
 
-/// Which look developed HEICs get. Saved with the other settings (`SavedSettings.look`).
+/// The looks on offer and which one is chosen, for the picker and the tool row.
+struct LookSelection: Equatable {
+    let selected: Look
+    let choices: [Look]
+}
+
+/// Which look developed HEICs get. The choice is saved with the other settings (`SavedSettings.look`) as an id, and
+/// is kept even while it can't be used: a locked import falls back to Neutral for now and comes back when unlocked.
 @MainActor
 @Observable
 final class LooksModel {
-    private(set) var selected = Look.newInstall
+    let library: LookLibrary
+    private(set) var preferredID = Look.newInstall.id
 
-    func select(_ look: Look) { selected = look }
+    init(library: LookLibrary = LookLibrary()) {
+        self.library = library
+    }
+
+    /// The look in use: the one chosen if it still exists and can be used, else Neutral.
+    var selected: Look {
+        guard let look = library.look(withID: preferredID), library.isUsable(look) else { return .neutral }
+        return look
+    }
+
+    var selection: LookSelection { LookSelection(selected: selected, choices: library.shown(keeping: selected)) }
+    var next: Look { library.next(after: selected) }
+
+    func select(_ look: Look) {
+        guard library.isUsable(look) else { return }
+        preferredID = look.id
+    }
+
+    func delete(_ look: Look) {
+        library.delete(look)
+        if preferredID == look.id { preferredID = Look.neutral.id }
+    }
 
     /// Settings saved before looks existed have no look and keep the plain develop they were made with; so does one
-    /// naming a look this version doesn't know.
+    /// naming a look that is no longer here.
     func restore(_ saved: SavedSettings) {
-        selected = Look.withID(saved.look) ?? .neutral
+        preferredID = library.look(withID: saved.look)?.id ?? Look.neutral.id
     }
 }

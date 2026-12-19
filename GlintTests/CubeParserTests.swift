@@ -17,13 +17,14 @@ struct CubeParserTests {
         return lines.joined(separator: "\n")
     }
 
-    private func floats(_ lut: CubeLUT) -> [Float] {
+    private func floats(_ lut: LookTable) -> [Float] {
         lut.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
 
     @Test(arguments: [2, 17, 33]) func readsACubeOfAnySize(size: Int) throws {
         let lut = try CubeParser.parse(Self.identityText(size: size))
-        #expect(lut.size == size)
+        #expect(lut.cubeSize == size)
+        #expect(lut.curveCount == nil)
         #expect(floats(lut).count == size * size * size * 4)
     }
 
@@ -45,16 +46,53 @@ struct CubeParserTests {
 
     @Test func aDefaultDomainIsAccepted() throws {
         let text = Self.identityText(size: 2, header: "DOMAIN_MIN 0 0 0\nDOMAIN_MAX 1.0 1.0 1.0")
-        #expect(try CubeParser.parse(text).size == 2)
+        let table = try CubeParser.parse(text)
+        #expect(table.cubeSize == 2 && table.usesDefaultDomain)
     }
 
-    @Test func otherDomainsAndOneDimensionalTablesAreRefusedByName() {
-        #expect(throws: CubeParseError.unsupported("input domains")) {
-            try CubeParser.parse(Self.identityText(size: 2, header: "DOMAIN_MAX 2 2 2"))
+    @Test func readsAOneDimensionalCurve() throws {
+        let table = try CubeParser.parse("TITLE \"Curve\"\nLUT_1D_SIZE 3\n0 0 0\n0.25 0.5 0.75\n1 1 1")
+        #expect(table.curveCount == 3 && table.cubeSize == nil && table.title == "Curve")
+        let values = table.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        #expect(values == [0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1])
+    }
+
+    @Test func readsAnInputDomain() throws {
+        let text = Self.identityText(size: 2, header: "DOMAIN_MIN -0.1 -0.1 -0.1\nDOMAIN_MAX 2 2 2")
+        let table = try CubeParser.parse(text)
+        #expect(table.domain == -0.1...2 && !table.usesDefaultDomain)
+    }
+
+    @Test func aDomainThatDiffersBetweenChannelsOrIsEmptyIsRefusedByName() {
+        #expect(throws: CubeParseError.unsupported("input domains that differ between channels")) {
+            try CubeParser.parse(Self.identityText(size: 2, header: "DOMAIN_MAX 1 2 1"))
         }
-        #expect(throws: CubeParseError.unsupported("1D tables")) {
+        #expect(throws: CubeParseError.unsupported("an empty input domain")) {
+            try CubeParser.parse(Self.identityText(size: 2, header: "DOMAIN_MIN 1 1 1"))
+        }
+        #expect(throws: CubeParseError.unsupported("an empty input domain")) {
+            try CubeParser.parse(Self.identityText(size: 2, header: "DOMAIN_MIN 2 2 2\nDOMAIN_MAX 1 1 1"))
+        }
+    }
+
+    @Test func aFileWithBothAOneAndAThreeDimensionalTableIsRefusedByName() {
+        #expect(throws: CubeParseError.unsupported("1D and 3D tables in one file")) {
+            try CubeParser.parse("LUT_1D_SIZE 2\nLUT_3D_SIZE 2")
+        }
+    }
+
+    @Test func aCurveHasItsOwnEntryCountAndSizeLimits() {
+        #expect(throws: CubeParseError.wrongEntryCount(expected: 4, found: 1)) {
             try CubeParser.parse("LUT_1D_SIZE 4\n0 0 0")
         }
+        #expect(throws: CubeParseError.tooLarge) { try CubeParser.parse("LUT_1D_SIZE 65537") }
+        #expect(throws: CubeParseError.tooLarge) { try CubeParser.parse("LUT_1D_SIZE 1") }
+    }
+
+    @Test func aDomainWithNothingElseIsStillMissingASize() {
+        #expect(throws: CubeParseError.missingSize) { try CubeParser.parse("DOMAIN_MIN 0 0 0") }
+        #expect(throws: CubeParseError.malformed(line: 1)) { try CubeParser.parse("DOMAIN_MAX 1 1") }
+        #expect(throws: CubeParseError.notFinite) { try CubeParser.parse("DOMAIN_MAX 1 inf 1") }
     }
 
     @Test func tooFewOrTooManyEntriesAreRefused() {
