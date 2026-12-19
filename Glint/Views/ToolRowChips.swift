@@ -8,8 +8,8 @@ struct ToolRowChip: View {
     let cam: CameraController
     /// Opens the slider for a chip with more than two settings.
     var openChoices: (ToolRowControl) -> Void = { _ in }
-    /// The finger's x across the screen, while it stays down after opening that slider.
-    var slideChoices: (CGFloat) -> Void = { _ in }
+    /// The finger's x across the screen, while it stays down after opening that slider; nil once it lifts.
+    var slideChoices: (CGFloat?) -> Void = { _ in }
 
     var body: some View {
         switch control {

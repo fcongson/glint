@@ -10,6 +10,13 @@ struct ToolRow: View {
     @State private var openControl: ToolRowControl?
     @State private var touches = 0
     @State private var sliderFrame = CGRect.zero
+    @State private var rowFrame = CGRect.zero
+    @State private var chipMidX: [ToolRowControl: CGFloat] = [:]
+    /// How far the open slider sits from the row's left edge, and which option is in each of its slots.
+    @State private var sliderLeading: CGFloat = 0
+    @State private var sliderOrder: [Int] = []
+    /// Where the finger was, across the screen, and which slot the current option was in, when the hold began.
+    @State private var holdStart: (x: CGFloat, index: Int)?
 
     var body: some View {
         let slots = cam.toolRow.slots(for: cam.captureMode)
@@ -22,7 +29,12 @@ struct ToolRow: View {
         }
         .frame(height: 44)
         .padding(.horizontal, 10)
-        .overlay(alignment: sliderSide(in: slots)) { sliderView(in: slots) }
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: {
+            rowFrame = $0
+        }
+        .overlay(alignment: .topLeading) { sliderView(in: slots) }
         .animation(.easeOut(duration: 0.15), value: openControl)
         .shownWhenReady(cam.isCameraReady)
     }
@@ -30,47 +42,75 @@ struct ToolRow: View {
     @ViewBuilder
     private func slot(_ control: ToolRowControl?) -> some View {
         if let control, !control.needsGPU || cam.viewfinderRenderer != nil {
-            ToolRowChip(control: control, cam: cam, openChoices: { openControl = $0 }, slideChoices: slide)
+            ToolRowChip(control: control, cam: cam, openChoices: open, slideChoices: slide)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).midX
+                } action: {
+                    chipMidX[control] = $0
+                }
         } else {
             Color.clear.frame(width: 40, height: 26).accessibilityHidden(true)
         }
     }
 
-    private func sliderSide(in slots: ToolRowLayout.Slots) -> Alignment {
-        slots.firstIndex(of: openControl).map { $0 < 2 ? .topLeading : .topTrailing } ?? .top
+    /// Opens the slider with the current option right above the chip. Near either edge of the screen the options go
+    /// round in a circle to keep it there.
+    private func open(_ control: ToolRowControl) {
+        guard let choices = cam.choices(for: control), let midX = chipMidX[control] else { return }
+        let placement = choices.placement(
+            fingerX: midX - rowFrame.minX, rowWidth: rowFrame.width, margin: 10, stopWidth: ToolRowSlider.stopWidth)
+        sliderLeading = placement.leading
+        sliderOrder = choices.arrangement(selectedAt: placement.slot)
+        openControl = control
     }
 
-    /// Above the row, on the side of the chip it opened from. Closes itself a moment after the last touch, and when
+    /// Above the row, with the current option over the chip it opened from where there's room. Closes itself a moment after the last touch, and when
     /// its chip leaves the row or can't change.
     @ViewBuilder
     private func sliderView(in slots: ToolRowLayout.Slots) -> some View {
         if let control = openControl, slots.contains(control),
             let choices = cam.choices(for: control), canChange(control)
         {
-            ToolRowSlider(choices: choices, onSelect: { cam.choose($0, for: control) }, onTouch: { touches += 1 })
-                .padding(.horizontal, 10)
-                .offset(y: -48)
-                .onGeometryChange(for: CGRect.self) {
-                    $0.frame(in: .global)
-                } action: {
-                    sliderFrame = $0
-                }
-                .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .bottom)))
-                .task(id: touches) {
-                    try? await Task.sleep(for: .seconds(2.5))
-                    if !Task.isCancelled { openControl = nil }
-                }
+            ToolRowSlider(
+                choices: choices, order: sliderOrder, onSelect: { cam.choose($0, for: control) },
+                onTouch: { touches += 1 }
+            )
+            .offset(x: sliderLeading, y: -48)
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: {
+                sliderFrame = $0
+            }
+            .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: .bottom)))
+            .task(id: touches) {
+                try? await Task.sleep(for: .seconds(2.5))
+                if !Task.isCancelled { openControl = nil }
+            }
         }
     }
 
-    /// A finger that stayed down after the long press, moving along the slider it opened.
-    private func slide(toX x: CGFloat) {
-        guard let control = openControl,
-            let choices = cam.choices(for: control),
-            let index = choices.index(atX: x, in: sliderFrame)
+    /// A finger that stayed down after the long press, moving along the slider it opened. Lifting it closes the slider
+    /// soon, instead of waiting out the idle timeout.
+    private func slide(toX x: CGFloat?) {
+        guard let x else {
+            holdStart = nil
+            Task {
+                try? await Task.sleep(for: .milliseconds(250))
+                openControl = nil
+            }
+            return
+        }
+        guard let control = openControl, let choices = cam.choices(for: control) else { return }
+        let start = holdStart ?? (x: x, index: sliderOrder.firstIndex(of: choices.selected) ?? choices.selected)
+        guard
+            sliderOrder.count == choices.options.count,
+            let slot = choices.index(
+                from: start.index, slidingBy: x - start.x, stopWidth: sliderFrame.width / CGFloat(choices.options.count)
+            )
         else { return }
+        holdStart = start
         touches += 1
-        if index != choices.selected { cam.choose(index, for: control) }
+        if sliderOrder[slot] != choices.selected { cam.choose(sliderOrder[slot], for: control) }
     }
 
     private func canChange(_ control: ToolRowControl) -> Bool {

@@ -5,12 +5,17 @@ import SwiftUI
 /// after a quiet moment.
 struct ToolRowSlider: View {
     let choices: ToolRowChoices
+    /// Which option is in each slot, left to right.
+    let order: [Int]
     let onSelect: (Int) -> Void
     /// Called on every touch, so the caller can keep the slider open while it's being used.
     let onTouch: () -> Void
 
-    private let stopWidth: CGFloat = 58
+    static let stopWidth: CGFloat = 58
+    private var stopWidth: CGFloat { Self.stopWidth }
     private let height: CGFloat = 40
+
+    private var selectedSlot: Int { order.firstIndex(of: choices.selected) ?? choices.selected }
 
     var body: some View {
         let count = choices.options.count, width = stopWidth * CGFloat(count)
@@ -18,9 +23,9 @@ struct ToolRowSlider: View {
             Capsule()
                 .fill(Color.amber)
                 .frame(width: stopWidth - 4, height: height - 4)
-                .offset(x: stopWidth * CGFloat(choices.selected) + 2)
+                .offset(x: stopWidth * CGFloat(selectedSlot) + 2)
             HStack(spacing: 0) {
-                ForEach(choices.options.indices, id: \.self) { i in
+                ForEach(order, id: \.self) { i in
                     Text(choices.options[i].title)
                         .glintFont(size: 12, weight: .semibold)
                         .lineLimit(1)
@@ -36,7 +41,7 @@ struct ToolRowSlider: View {
         .gesture(
             DragGesture(minimumDistance: 0).onChanged { drag in
                 onTouch()
-                let i = choices.index(atFraction: drag.location.x / width)
+                let i = order[choices.index(atFraction: drag.location.x / width)]
                 if i != choices.selected { onSelect(i) }
             }
         )
@@ -54,7 +59,10 @@ struct ToolRowSlider: View {
     Group {
         if let choices = ToolRowChoices(control: .aspect, fileType: .heic, aspect: aspect, look: .standard, flash: .off)
         {
-            ToolRowSlider(choices: choices, onSelect: { aspect = AspectRatio.allCases[$0] }, onTouch: {})
+            ToolRowSlider(
+                choices: choices, order: Array(choices.options.indices),
+                onSelect: { aspect = AspectRatio.allCases[$0] },
+                onTouch: {})
         }
     }
     .padding(40)

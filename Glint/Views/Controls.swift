@@ -62,14 +62,16 @@ struct Chip: View {
     var compact = false
     /// A long press, for a chip with more than two settings to choose between.
     var onLongPress: (() -> Void)?
-    /// Where the finger is (across the screen) while it stays down after the long press, to slide along what it opened.
-    var onHoldDrag: ((CGFloat) -> Void)?
+    /// Where the finger is (across the screen) while it stays down after the long press, to slide along what it opened;
+    /// nil once it lifts.
+    var onHoldDrag: ((CGFloat?) -> Void)?
     @State private var held = false
+    @State private var lifted = false
     let action: () -> Void
 
     init(
         _ title: String, label: String, value: String, isOn: Bool, isDimmed: Bool = false, compact: Bool = false,
-        onLongPress: (() -> Void)? = nil, onHoldDrag: ((CGFloat) -> Void)? = nil, action: @escaping () -> Void
+        onLongPress: (() -> Void)? = nil, onHoldDrag: ((CGFloat?) -> Void)? = nil, action: @escaping () -> Void
     ) {
         self.title = title
         self.label = label
@@ -102,12 +104,18 @@ struct Chip: View {
                     }
                     if let drag { onHoldDrag?(drag.location.x) }
                 }
+                .onEnded { _ in
+                    lifted = true
+                    if held { onHoldDrag?(nil) }
+                }
         )
-        .task(id: held) {
-            // A hold whose finger slid off never reaches the button's tap, so don't swallow the next real one.
-            guard held else { return }
-            try? await Task.sleep(for: .seconds(1))
+        .task(id: lifted) {
+            // However long the hold lasted, lifting the finger isn't a tap. The button's tap lands with the lift, so
+            // clear `held` just after it; a hold whose finger slid off the chip never taps and mustn't swallow the next.
+            guard lifted else { return }
+            try? await Task.sleep(for: .milliseconds(300))
             held = false
+            lifted = false
         }
         .disabled(isDimmed)
         .accessibilityLabel(label)

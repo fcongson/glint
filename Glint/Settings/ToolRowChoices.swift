@@ -43,10 +43,33 @@ struct ToolRowChoices: Equatable {
         return min(Int(clamped * CGFloat(options.count)), options.count - 1)
     }
 
-    /// The option under a finger at `x` across the screen, for a slider drawn in `frame`; nil before the slider has
-    /// been laid out.
-    func index(atX x: CGFloat, in frame: CGRect) -> Int? {
-        frame.width > 0 ? index(atFraction: (x - frame.minX) / frame.width) : nil
+    /// Where a slider of equal `stopWidth` stops goes so the current option is right under a finger at `fingerX`
+    /// (measured from the row's left edge), with `margin` kept clear of both edges of a row `rowWidth` wide: how far
+    /// the slider sits from the left edge, and the slot under the finger. That is the current option's own slot unless
+    /// the slider had to be pushed in from an edge, then the slot the finger ended up over.
+    func placement(fingerX: CGFloat, rowWidth: CGFloat, margin: CGFloat, stopWidth: CGFloat) -> (
+        slot: Int, leading: CGFloat
+    ) {
+        let furthest = max(rowWidth - margin - stopWidth * CGFloat(options.count), margin)
+        let leading = min(max(fingerX - stopWidth * (CGFloat(selected) + 0.5), margin), furthest)
+        let slot = min(max(Int(((fingerX - leading) / stopWidth).rounded(.down)), 0), options.count - 1)
+        return (slot, leading)
+    }
+
+    /// Which option goes in each slot when the current one is in `slot`: the others follow it round in a circle, so
+    /// a slider pushed against an edge still has the neighbours on the sides they were on.
+    func arrangement(selectedAt slot: Int) -> [Int] {
+        let count = options.count
+        return (0..<count).map { ((selected - slot + $0) % count + count) % count }
+    }
+
+    /// The slot a finger lands on after sliding `distance` from where it was when the long press opened the slider,
+    /// counting from the slot `start` that the current option was in then, for stops `stopWidth` wide. The finger
+    /// starts over the chip, not the slider, so lifting without moving keeps the setting, and moving left goes to the
+    /// one on the left. nil before the slider has been laid out.
+    func index(from start: Int, slidingBy distance: CGFloat, stopWidth: CGFloat) -> Int? {
+        guard stopWidth > 0 else { return nil }
+        return min(max(start + Int((distance / stopWidth).rounded()), 0), options.count - 1)
     }
 
     /// The option one step from the current one, for a swipe up or down with VoiceOver; nil at either end.

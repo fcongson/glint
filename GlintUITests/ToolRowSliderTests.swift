@@ -31,9 +31,10 @@ final class ToolRowSliderTests: XCTestCase {
         XCTAssertEqual(flashValue, value)
     }
 
-    /// A point over one of the slider's three stops, which sits above the chip with its right edge at the
-    /// screen's, as FLASH is in the right-hand slots. Stops are 58 points wide.
-    private func stop(_ index: Int) -> XCUICoordinate {
+    /// A point over one of the slider's three slots, which sits above the chip with its right edge at the screen's,
+    /// as FLASH is in the right-hand slots. Slots are 58 points wide. With FLASH on Off the options wrap round to
+    /// keep it over the finger, so slot 2 is Off, slot 0 is Auto and slot 1 is On.
+    private func slot(_ index: Int) -> XCUICoordinate {
         let screen = app.windows.firstMatch.frame
         let left = screen.maxX - 10 - 3 * 58
         let y = flash.frame.midY - 48
@@ -47,29 +48,23 @@ final class ToolRowSliderTests: XCTestCase {
         XCTAssertFalse(slider.exists)
     }
 
-    func testHoldingOpensTheSliderWithoutChangingTheSettingAndItClosesWhenLeftAlone() {
-        flash.press(forDuration: 0.8)
-        XCTAssertTrue(slider.waitForExistence(timeout: 2), "the slider opens above the row")
-        XCTAssertEqual(slider.value as? String, "Off")
+    func testHoldingAndLettingGoKeepsTheSettingHoweverLongTheHold() {
+        flash.press(forDuration: 1.5)
         XCTAssertEqual(flashValue, "Off", "lifting after the hold isn't a tap on the chip")
         let gone = NSPredicate(format: "exists == false")
-        wait(for: [expectation(for: gone, evaluatedWith: slider)], timeout: 6)
+        wait(for: [expectation(for: gone, evaluatedWith: slider)], timeout: 2)
     }
 
     func testHoldingThenSlidingWithoutLiftingChoosesAStop() {
         setFlash("On")
         let start = flash.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.8, thenDragTo: stop(0))
-        XCTAssertEqual(flashValue, "Off", "dragged onto the first stop")
-        XCTAssertTrue(slider.exists, "the slider stays open a moment after lifting")
+        start.press(forDuration: 0.8, thenDragTo: slot(0))
+        XCTAssertEqual(flashValue, "Off", "dragged two stops left of On")
     }
 
-    func testTouchingAStopAfterLiftingChoosesIt() {
-        flash.press(forDuration: 0.8)
-        XCTAssertTrue(slider.waitForExistence(timeout: 2))
-        stop(2).tap()
-        XCTAssertEqual(flashValue, "On")
-        stop(1).tap()
-        XCTAssertEqual(flashValue, "Auto")
+    func testSlidingLeftFromTheCurrentSettingChoosesTheOneBeforeItEvenWhenTheStopsHadToWrap() {
+        let start = flash.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.8, thenDragTo: slot(1))
+        XCTAssertEqual(flashValue, "On", "Off is the first setting, so the stop to its left wraps round to On")
     }
 }

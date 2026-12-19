@@ -40,11 +40,36 @@ struct ToolRowChoicesTests {
         #expect(flash.index(atFraction: 5) == 2)
     }
 
-    @Test func aFingerIsMappedThroughTheSlidersFrameOnScreen() throws {
-        let flash = try #require(choices(.flash))
-        let frame = CGRect(x: 200, y: 700, width: 174, height: 40)  // three stops of 58
-        #expect([150, 210, 270, 340, 500].map { flash.index(atX: $0, in: frame) } == [0, 0, 1, 2, 2])
-        #expect(flash.index(atX: 250, in: .zero) == nil, "nothing to map to before the slider is laid out")
+    @Test func aFingerSlidesFromTheCurrentOptionByWholeStops() throws {
+        let aspect = try #require(choices(.aspect, aspect: .threeTwo))  // index 1 of 4
+        #expect(
+            [-100, -30, 0, 20, 40, 200].map { aspect.index(from: 1, slidingBy: $0, stopWidth: 58) } == [
+                0, 0, 1, 1, 2, 3,
+            ])
+        #expect(
+            aspect.index(from: 1, slidingBy: 40, stopWidth: 0) == nil, "nothing to map to before the slider is laid out"
+        )
+    }
+
+    @Test func theCurrentOptionOpensAboveTheFingerWhereTheSliderFits() throws {
+        let look = try #require(choices(.aspect, aspect: .threeTwo))  // index 1 of 4, a 232-wide slider
+        let placed = look.placement(fingerX: 200, rowWidth: 400, margin: 10, stopWidth: 58)
+        #expect(placed.slot == 1)
+        #expect(placed.leading == 200 - 58 * 1.5)
+        #expect(look.arrangement(selectedAt: 1) == [0, 1, 2, 3])
+    }
+
+    @Test func nearAnEdgeTheCurrentOptionTakesTheSlotThatKeepsItAboveTheFinger() throws {
+        let look = try #require(choices(.aspect, aspect: .threeTwo))
+        let right = look.placement(fingerX: 380, rowWidth: 400, margin: 10, stopWidth: 58)
+        #expect(right.slot == 3)
+        #expect(abs(right.leading - 158) < 0.001, "pushed in from the edge")
+        #expect(
+            look.arrangement(selectedAt: right.slot) == [2, 3, 0, 1], "the option on its left is still the previous one"
+        )
+        let left = look.placement(fingerX: 30, rowWidth: 400, margin: 10, stopWidth: 58)
+        #expect(left.slot == 0)
+        #expect(left.leading == 10)
     }
 
     @Test func aVoiceOverSwipeStepsToTheNextOptionAndStopsAtEitherEnd() throws {
