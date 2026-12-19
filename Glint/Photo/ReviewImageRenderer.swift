@@ -29,8 +29,14 @@ struct ReviewImageRenderer: @unchecked Sendable {
         filter.boostAmount = 0
         filter.boostShadowAmount = 0
         guard var image = filter.outputImage else { return nil }
-        if let table = LookTables.shared.table(for: look) { image = image.applying(table, in: look.inputSpace) }
+        image = Self.applying(look, to: image)
         return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: dng, look: look)
+    }
+
+    /// `image` with `look`'s table applied, in the colour space the look asks for; unchanged for Neutral and for a look
+    /// whose table can't be read.
+    static func applying(_ look: Look, to image: CIImage, tables: LookTables = .shared) -> CIImage {
+        tables.table(for: look).map { image.applying($0, in: look.inputSpace) } ?? image
     }
 
     /// The camera's own HEIC (what's saved when Bayer RAW isn't offered, on some lenses) cropped to `aspect`, which
