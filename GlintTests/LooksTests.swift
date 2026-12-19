@@ -9,7 +9,7 @@ struct LooksTests {
     private let context = CIContext(options: [.useSoftwareRenderer: true])
 
     /// The pixel a one-colour image comes out as through `table` (8-bit Display P3 values, 0…1).
-    private func render(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, through table: CubeLUT?) throws -> [CGFloat] {
+    private func render(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, through table: LookTable?) throws -> [CGFloat] {
         let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
         let colour = try #require(CIColor(red: r, green: g, blue: b, alpha: 1, colorSpace: p3))
         let input = CIImage(color: colour).cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4))
@@ -22,27 +22,16 @@ struct LooksTests {
     }
 
     @Test func theLooksHaveDistinctIDsAndNamesAndNeutralHasNoTable() {
-        #expect(Set(Look.all.map(\.id)).count == Look.all.count)
-        #expect(Set(Look.all.map(\.name)).count == Look.all.count)
+        #expect(Set(Look.builtIn.map(\.id)).count == Look.builtIn.count)
+        #expect(Set(Look.builtIn.map(\.name)).count == Look.builtIn.count)
         #expect(Look.neutral.resource == nil)
-        #expect(Look.all.filter { $0 != .neutral }.allSatisfy { $0.resource != nil })
-    }
-
-    @Test func aLookIsFoundByItsIDAndAnUnknownOneIsNot() {
-        #expect(Look.withID("muted") == .muted)
-        #expect(Look.withID("kodak") == nil)
-        #expect(Look.withID(nil) == nil)
-    }
-
-    @Test func nextStepsThroughTheLooksAndWrapsAround() {
-        #expect(Look.neutral.next == .standard)
-        #expect(Look.mono.next == .neutral)
+        #expect(Look.builtIn.filter { $0 != .neutral }.allSatisfy { $0.resource != nil })
     }
 
     @Test func everyBundledLookParsesToA33PointTable() throws {
-        for look in Look.all.filter({ $0 != .neutral }) {
+        for look in Look.builtIn.filter({ $0 != .neutral }) {
             let table = try #require(LookTables.shared.table(for: look), "\(look.name)")
-            #expect(table.size == 33)
+            #expect(table.cubeSize == 33)
         }
         #expect(LookTables.shared.table(for: .neutral) == nil)
     }
@@ -70,7 +59,7 @@ struct LooksTests {
     }
 
     @Test func theLooksLeaveMidGreyWhereItWas() throws {
-        for look in Look.all.filter({ $0 != .neutral }) {
+        for look in Look.builtIn.filter({ $0 != .neutral }) {
             let table = try #require(LookTables.shared.table(for: look))
             let out = try render(0.5, 0.5, 0.5, through: table)
             #expect(out.allSatisfy { abs($0 - 0.5) < 0.03 }, "\(look.name)")
@@ -104,9 +93,11 @@ struct LooksTests {
         #expect(Look.fromComment(comment as? String) == .neutral)
     }
 
-    @Test func aCommentNamesALookOnlyIfItIsOneOfOurs() {
-        for look in Look.all { #expect(Look.fromComment(look.comment) == look) }
-        #expect(Look.fromComment("Glint look: Kodak") == nil)
+    @Test func aCommentGivesABuiltInLookOrAnImportedOneKnownOnlyByItsName() throws {
+        for look in Look.builtIn { #expect(Look.fromComment(look.comment) == look) }
+        let imported = try #require(Look.fromComment("Glint look: My Grade"))
+        #expect(imported.name == "My Grade" && imported.kind == .imported)
+        #expect(Look.fromComment("Glint look: ") == nil)
         #expect(Look.fromComment("shot on a beach") == nil)
         #expect(Look.fromComment(nil) == nil)
     }

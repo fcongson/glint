@@ -12,7 +12,9 @@ struct ToolRowChoices: Equatable {
     let options: [Option]
     let selected: Int
 
-    init?(control: ToolRowControl, fileType: PhotoFileType, aspect: AspectRatio, look: Look, flash: FlashSetting) {
+    init?(
+        control: ToolRowControl, fileType: PhotoFileType, aspect: AspectRatio, looks: LookSelection, flash: FlashSetting
+    ) {
         self.control = control
         switch control {
         case .fileType:
@@ -26,8 +28,8 @@ struct ToolRowChoices: Equatable {
             }
             selected = AspectRatio.allCases.firstIndex(of: aspect) ?? 0
         case .look:
-            options = Look.all.map { Option(title: $0.name, spoken: "\($0.name), \($0.summary)") }
-            selected = Look.all.firstIndex(of: look) ?? 0
+            options = looks.choices.map { Option(title: $0.name, spoken: "\($0.name), \($0.summary)") }
+            selected = looks.choices.firstIndex(of: looks.selected) ?? 0
         case .flash:
             options = FlashSetting.allCases.map { Option(title: $0.title, spoken: $0.title) }
             selected = FlashSetting.allCases.firstIndex(of: flash) ?? 0

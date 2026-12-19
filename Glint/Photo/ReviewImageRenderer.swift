@@ -29,7 +29,7 @@ struct ReviewImageRenderer: @unchecked Sendable {
         filter.boostAmount = 0
         filter.boostShadowAmount = 0
         guard var image = filter.outputImage else { return nil }
-        if let table = LookTables.shared.table(for: look) { image = image.applying(table) }
+        if let table = LookTables.shared.table(for: look) { image = image.applying(table, in: look.inputSpace) }
         return encodeHEIC(image, aspect: aspect, crop: crop, metadataFrom: dng, look: look)
     }
 

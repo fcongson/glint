@@ -13,6 +13,7 @@ struct SetMenu: View {
     @AppStorage(RailSide.key, store: SharedDefaults.store) var railSide: RailSide = .right
     @AppStorage(DebugInfo.key, store: SharedDefaults.store) var debugInfo = false
     @State var editing: CaptureMode?  // the tool row being customised, in place of the pages
+    @State var managingLooks = false  // the looks list, in place of the pages
 
     private var pages: [SetPage] { SetPage.shown(isDebugInfoAvailable: DebugInfo.isAvailable) }
     private var page: SetPage { pages.contains(storedPage) ? storedPage : .capture }
@@ -43,7 +44,9 @@ struct SetMenu: View {
                     .foregroundStyle(Color.white)
                     .frame(minWidth: 44, minHeight: 36)
             }
-            if let mode = editing {
+            if managingLooks {
+                LooksManager(cam: cam, onBack: { managingLooks = false })
+            } else if let mode = editing {
                 ToolRowEditor(cam: cam, mode: mode, onBack: { editing = nil }).id(mode)
             } else {
                 SetTabBar(pages: pages, selection: page, mode: cam.captureMode) { storedPage = $0 }

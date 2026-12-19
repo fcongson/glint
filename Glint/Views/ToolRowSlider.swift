@@ -57,7 +57,9 @@ struct ToolRowSlider: View {
 #Preview("Aspect slider") {
     @Previewable @State var aspect = AspectRatio.threeTwo
     Group {
-        if let choices = ToolRowChoices(control: .aspect, fileType: .heic, aspect: aspect, look: .standard, flash: .off)
+        if let choices = ToolRowChoices(
+            control: .aspect, fileType: .heic, aspect: aspect,
+            looks: LookSelection(selected: .standard, choices: Look.builtIn), flash: .off)
         {
             ToolRowSlider(
                 choices: choices, order: Array(choices.options.indices),
