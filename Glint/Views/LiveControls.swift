@@ -106,9 +106,6 @@ struct ManualControls: View {
     let cam: CameraController
     @Binding var selected: ManualParam
 
-    /// ISO stops the current lens can actually reach.
-    private var availableISOStops: [Float] { ExposureScale.isoStops(min: cam.minISO, max: cam.maxISO) }
-
     /// Binds a ruler's index to a camera value: reads the nearest stop, writes the stop at the new index.
     private func stopIndex<T: BinaryFloatingPoint>(
         _ stops: [T], value: @escaping () -> T,
@@ -133,7 +130,7 @@ struct ManualControls: View {
                 if isAuto && selected != .wb {
                     compensationRuler
                 } else if selected == .iso {
-                    let stops = availableISOStops
+                    let stops = cam.limits.isoStops
                     RulerPicker(
                         count: stops.count,
                         index: stopIndex(stops, value: { cam.iso }, set: cam.setISO),
@@ -155,14 +152,15 @@ struct ManualControls: View {
                     .disabled(isAuto)
                     .opacity(isAuto ? 0.4 : 1)
                 } else {
-                    let stops = ExposureScale.shutterDenominators
+                    let stops = cam.shutterStops
                     RulerPicker(
                         count: stops.count,
                         index: stopIndex(stops, value: { cam.shutterDenominator }, set: cam.setShutterDenominator),
-                        isMajor: ExposureScale.isFullStopShutter(index:),
-                        label: "Shutter speed", valueText: SettingsText.shutter(denominator: cam.shutterDenominator)
+                        isMajor: { ExposureScale.isFullStopShutter(denominator: stops[$0]) },
+                        label: "Shutter speed",
+                        valueText: SettingsText.shutter(denominator: cam.effectiveShutterDenominator)
                     )
-                    .id("shutter")
+                    .id("shutter-\(stops.count)")
                 }
                 autoButton(for: selected.setting)
             }

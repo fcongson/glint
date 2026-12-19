@@ -200,14 +200,14 @@ struct SubjectFocusAidTests {
     @Test func itIsOnByDefaultAndWantedInContinuousAutofocus() {
         let a = aids()
         #expect(a.isSubjectFocusEnabled)
-        #expect(a.subjectFocusWanted(isAutofocus: true))
+        #expect(a.subjectFocusNeed(isAutofocus: true).detecting)
         #expect(a.subjects.isActive)
     }
 
     @Test func itIsNotWantedWhileFocusingByHand() {
         let a = aids()
-        #expect(a.subjectFocusWanted(isAutofocus: true))
-        #expect(!a.subjectFocusWanted(isAutofocus: false))
+        #expect(a.subjectFocusNeed(isAutofocus: true).detecting)
+        #expect(!a.subjectFocusNeed(isAutofocus: false).detecting)
         #expect(!a.subjects.isActive)
     }
 
@@ -216,16 +216,29 @@ struct SubjectFocusAidTests {
         var changes = 0
         a.analysisChanged = { changes += 1 }
         a.setAnalysisPaused(true)
-        #expect(!a.subjectFocusWanted(isAutofocus: true))
+        #expect(!a.subjectFocusNeed(isAutofocus: true).detecting)
         a.setAnalysisPaused(false)
-        #expect(a.subjectFocusWanted(isAutofocus: true))
+        #expect(a.subjectFocusNeed(isAutofocus: true).detecting)
         #expect(changes == 2)
+    }
+
+    @Test func thePauseKeepsTheFaceOutputAttached() {
+        let a = aids()
+        a.setAnalysisPaused(true)
+        #expect(a.subjectFocusNeed(isAutofocus: true) == SubjectNeed(detecting: false, faceOutput: true))
+    }
+
+    @Test func theFaceOutputGoesWhenSubjectFocusIsOffOrByHand() {
+        let a = aids()
+        #expect(!a.subjectFocusNeed(isAutofocus: false).faceOutput)
+        a.setSubjectFocusEnabled(false)
+        #expect(!a.subjectFocusNeed(isAutofocus: true).faceOutput)
     }
 
     @Test func offInSETMeansNeverWanted() {
         let a = aids()
         a.setSubjectFocusEnabled(false)
-        #expect(!a.subjectFocusWanted(isAutofocus: true))
+        #expect(!a.subjectFocusNeed(isAutofocus: true).detecting)
     }
 
     @Test func lowPowerModePausesItAndBringsItBackWithoutAMessage() {
@@ -233,9 +246,9 @@ struct SubjectFocusAidTests {
         a.setHistogramEnabled(false)
         a.setPeakingShow(.off)
         #expect(a.lowPowerModeChanged(true) == nil)  // nothing the user sees was switched off
-        #expect(!a.subjectFocusWanted(isAutofocus: true))
+        #expect(!a.subjectFocusNeed(isAutofocus: true).detecting)
         #expect(a.lowPowerModeChanged(false) == nil)
-        #expect(a.subjectFocusWanted(isAutofocus: true))
+        #expect(a.subjectFocusNeed(isAutofocus: true).detecting)
     }
 
     @Test func lowPowerModeStillTellsAboutTheAidsThatShow() {
@@ -249,9 +262,9 @@ struct SubjectFocusAidTests {
         let a = aids()
         a.setPeakingShow(.off)
         #expect(a.pressureChanged(from: .nominal, to: .serious, lowPowerModeIsOn: false) == nil)
-        #expect(!a.subjectFocusWanted(isAutofocus: true))
+        #expect(!a.subjectFocusNeed(isAutofocus: true).detecting)
         #expect(a.pressureChanged(from: .serious, to: .nominal, lowPowerModeIsOn: false) == nil)
-        #expect(a.subjectFocusWanted(isAutofocus: true))
+        #expect(a.subjectFocusNeed(isAutofocus: true).detecting)
     }
 
     @Test func aChoiceMadeInSETSurvivesLowPowerMode() {

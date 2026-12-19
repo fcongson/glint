@@ -9,6 +9,16 @@ extension CaptureSession {
     ) {
         // Without a camera (access refused, or none found) the output has no connection, and capturing would raise.
         guard photoOutput.connection(with: .video) != nil else { return }
+        let wait = ReconfigureSettling.delay(
+            sinceReconfigured: CFAbsoluteTimeGetCurrent() - lastReconfiguredAt,
+            customExposure: isManual && !autoSettings.isProgram)
+        if wait > 0 {
+            Task {
+                try? await Task.sleep(for: .seconds(wait))
+                capturePhoto(format, whiteBalance: whiteBalance, flash: flash, requestedAt: requestedAt)
+            }
+            return
+        }
         applyCaptureRotation(to: photoOutput)
         let (settings, bayerRAW) = makePhotoSettings(flash: flash)
         let plan = CapturePlan(fileType: format.fileType, bayerRAWAvailable: bayerRAW)

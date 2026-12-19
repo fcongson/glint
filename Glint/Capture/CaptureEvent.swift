@@ -4,8 +4,7 @@ import UIKit
 /// The active camera's capabilities, reported after setup and after every lens switch.
 struct DeviceInfo: Sendable {
     let lensID: String
-    let minISO: Float
-    let maxISO: Float
+    let limits: ExposureLimits
     let aperture: Float
     let hasFlash: Bool  // for stills
     let hasTorch: Bool  // the same LED as a steady light, for video

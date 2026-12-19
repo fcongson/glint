@@ -48,11 +48,11 @@ extension CaptureSession {
 
     /// Chooses what the luma analysis stream is for. Its frames flow only while something wants them, so it costs
     /// nothing while the histogram, peaking, zebras and subject autofocus are all off.
-    func setAnalysis(histogram: Bool, rgb: Bool, viewfinder: ViewfinderSettings?, subjects: Bool) {
+    func setAnalysis(histogram: Bool, rgb: Bool, viewfinder: ViewfinderSettings?, subjects: SubjectNeed) {
         let wants = FrameAnalyzer.Wants(
-            histogram: histogram, histogramRGB: rgb, viewfinder: viewfinder, subjects: subjects)
-        if wantsFaces.subjects != subjects {
-            wantsFaces.subjects = subjects
+            histogram: histogram, histogramRGB: rgb, viewfinder: viewfinder, subjects: subjects.detecting)
+        if wantsFaces.subjects != subjects.faceOutput {
+            wantsFaces.subjects = subjects.faceOutput
             updateFaceDetection()
         }
         let output = analyzer.output
@@ -63,7 +63,7 @@ extension CaptureSession {
                 session.beginConfiguration()
                 analyzer.set(wants)
                 setConnections()
-                session.commitConfiguration()
+                commitConfiguration()
                 restoreAfterReconfiguration()
             } else {
                 analyzer.set(wants)
@@ -77,7 +77,7 @@ extension CaptureSession {
         session.beginConfiguration()
         if session.canAddOutput(output) { session.addOutput(output) }
         setConnections()
-        session.commitConfiguration()
+        commitConfiguration()
         restoreAfterReconfiguration()
     }
 }

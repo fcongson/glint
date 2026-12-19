@@ -38,7 +38,7 @@ extension CaptureSession {
         }
         updateResponsiveCapture()
         setConnections()  // the new input's connections, set before the commit so they don't wait after it
-        session.commitConfiguration()
+        commitConfiguration()
         restoreAfterReconfiguration()
     }
 }
