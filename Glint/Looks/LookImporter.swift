@@ -49,7 +49,9 @@ enum LookImporter {
             throw LookImportError.invalid(error)
         }
         let stem = (fileName as NSString).deletingPathExtension
-        return LookDraft(table: table, name: LookCatalog.cleanName(table.title ?? stem), inputSpace: .srgb)
+        return LookDraft(
+            table: table, name: LookCatalog.cleanName(table.title ?? stem),
+            inputSpace: InputSpace.guess(fromText: text, fileName: fileName))
     }
 
     /// Reads the file the picker returned, off the main actor, checking its size before reading any of it.

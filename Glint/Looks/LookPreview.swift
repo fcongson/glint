@@ -20,10 +20,13 @@ enum LookPreview {
     /// The picture as it is, with no look.
     static func original() -> CGImage? { chart() }
 
-    /// The picture with `table` applied the way the camera applies it.
-    static func applying(_ table: LookTable, in space: InputSpace) -> CGImage? {
+    /// The picture with `table` applied the way the camera applies it. Converting a log look's table takes a moment, so
+    /// this runs off the main actor.
+    @concurrent
+    static func applying(_ table: LookTable, in space: InputSpace) async -> CGImage? {
         guard let source = chart() else { return nil }
-        let image = CIImage(cgImage: source).applying(table, in: space)
+        let ready = LookBaker.prepared(table, for: space)
+        let image = CIImage(cgImage: source).applying(ready.table, in: ready.space)
         return context.createCGImage(
             image, from: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBA8, colorSpace: p3)
     }

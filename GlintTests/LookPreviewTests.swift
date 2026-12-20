@@ -27,17 +27,25 @@ struct LookPreviewTests {
         #expect(Set(pixels(chart)).count > 50)
     }
 
-    @Test func anIdentityTableLeavesTheChartAsItWas() throws {
+    @Test func anIdentityTableLeavesTheChartAsItWas() async throws {
         let identity = try CubeParser.parse(CubeParserTests.identityText(size: 17))
         let original = try #require(LookPreview.original())
-        let after = try #require(LookPreview.applying(identity, in: .glintNeutral))
+        let after = try #require(await LookPreview.applying(identity, in: .glintNeutral))
         #expect(meanDifference(original, after) < 1.5)
     }
 
-    @Test func aRealLookChangesTheChart() throws {
+    @Test func aRealLookChangesTheChart() async throws {
         let table = try #require(LookTables.shared.table(for: .mono))
         let original = try #require(LookPreview.original())
-        let after = try #require(LookPreview.applying(table, in: .glintNeutral))
+        let after = try #require(await LookPreview.applying(table, in: .glintNeutral))
         #expect(meanDifference(original, after) > 5)
+    }
+
+    @Test func aLogLookIsConvertedBeforeItIsShown() async throws {
+        let identity = try CubeParser.parse(CubeParserTests.identityText(size: 17))
+        let original = try #require(LookPreview.original())
+        let asLog = try #require(await LookPreview.applying(identity, in: .fLog2))
+        #expect(
+            meanDifference(original, asLog) > 20, "an identity table read as log footage is a very different picture")
     }
 }

@@ -120,8 +120,25 @@ extension LookTables {
         return table
     }
 
+    /// The table to apply for `look`, and the space to read it in. A look made for a log input is converted once per
+    /// space and kept.
+    func prepared(for look: Look) -> (table: LookTable, space: InputSpace)? {
+        guard let raw = table(for: look) else { return nil }
+        guard look.inputSpace.isLog else { return (raw, look.inputSpace) }
+        let key = "baked:\(look.id):\(look.inputSpace.rawValue)"
+        if let cached = cache.withLock({ $0[key] }) { return (cached, .glintNeutral) }
+        let baked = LookBaker.prepared(raw, for: look.inputSpace).table
+        cache.withLock { $0[key] = baked }
+        return (baked, .glintNeutral)
+    }
+
     /// Lets go of a deleted look's table.
-    func forget(_ id: String) { cache.withLock { $0["import:" + id] = nil } }
+    func forget(_ id: String) {
+        cache.withLock { cache in
+            cache["import:" + id] = nil
+            cache = cache.filter { !$0.key.hasPrefix("baked:\(id):") }
+        }
+    }
 }
 
 extension CIImage {
