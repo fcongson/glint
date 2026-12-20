@@ -54,6 +54,7 @@ struct LookImportPanel: View {
                     options: [
                         SwitchOption(title: "sRGB", value: InputSpace.srgb),
                         SwitchOption(title: "GLINT", value: InputSpace.glintNeutral),
+                        SwitchOption(title: "F-LOG2", value: InputSpace.fLog2),
                     ],
                     selection: space, onSelect: { space = $0 }, height: 34)
                 Text(space.explanation)
@@ -71,7 +72,7 @@ struct LookImportPanel: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .task { original = LookPreview.original() }
-        .task(id: space) { result = LookPreview.applying(draft.table, in: space) }
+        .task(id: space) { result = await LookPreview.applying(draft.table, in: space) }
     }
 
     private func picture(_ image: CGImage?, _ title: String) -> some View {

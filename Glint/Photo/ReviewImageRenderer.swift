@@ -36,7 +36,7 @@ struct ReviewImageRenderer: @unchecked Sendable {
     /// `image` with `look`'s table applied, in the colour space the look asks for; unchanged for Neutral and for a look
     /// whose table can't be read.
     static func applying(_ look: Look, to image: CIImage, tables: LookTables = .shared) -> CIImage {
-        tables.table(for: look).map { image.applying($0, in: look.inputSpace) } ?? image
+        tables.prepared(for: look).map { image.applying($0.table, in: $0.space) } ?? image
     }
 
     /// The camera's own HEIC (what's saved when Bayer RAW isn't offered, on some lenses) cropped to `aspect`, which

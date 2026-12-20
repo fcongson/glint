@@ -20,6 +20,12 @@ struct LookImporterTests {
         #expect(try prepare(CubeParserTests.identityText(size: 2)).inputSpace == .srgb)
     }
 
+    @Test func aFujifilmFLog2FileStartsOnFLog2() throws {
+        let draft = try prepare(
+            CubeParserTests.identityText(size: 2, header: "#Gamma:F-Log2 to PROVIA"), file: "FLog2_to_PROVIA.cube")
+        #expect(draft.inputSpace == .fLog2)
+    }
+
     @Test func aMessyNameIsCleaned() throws {
         let draft = try prepare(
             CubeParserTests.identityText(size: 2), file: "  a\u{202E}b\n\n\(String(repeating: "z", count: 60)).cube")

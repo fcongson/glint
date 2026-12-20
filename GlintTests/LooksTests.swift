@@ -53,6 +53,26 @@ struct LooksTests {
         #expect(LookTables(bundle: .main).table(for: look) == nil, "no store, no imports")
     }
 
+    @Test func aLogLooksTableIsConvertedOnceKeptAndForgotten() throws {
+        let store = LookStore(
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent("tables-\(UUID().uuidString)"))
+        let tables = LookTables(bundle: .main, store: store)
+        let plain = Look.imported(id: UUID().uuidString, name: "Plain", inputSpace: .srgb)
+        let log = Look.imported(id: UUID().uuidString, name: "Log", inputSpace: .fLog2)
+        let table = try CubeParser.parse(CubeParserTests.identityText(size: 3))
+        try store.write(table, id: plain.id)
+        try store.write(table, id: log.id)
+        let ordinary = try #require(tables.prepared(for: plain))
+        #expect(ordinary.table == table && ordinary.space == .srgb)
+        let converted = try #require(tables.prepared(for: log))
+        #expect(converted.space == .glintNeutral && converted.table.cubeSize == LookBaker.size)
+        #expect(tables.prepared(for: log)?.table == converted.table)
+        tables.forget(log.id)
+        store.remove(id: log.id)
+        #expect(tables.prepared(for: log) == nil, "nothing of a deleted look is kept")
+        #expect(Look.neutral.inputSpace == .glintNeutral && tables.prepared(for: .neutral) == nil)
+    }
+
     @Test func theDevelopAppliesALooksTableInTheSpaceTheLookAsksFor() throws {
         let tables = LookTables(bundle: .main)
         let asSRGB = Look(

@@ -45,7 +45,7 @@ struct InputSpaceTests {
     /// Colours that are inside sRGB too, so an sRGB table has nothing to bring in.
     @Test func anIdentityTableLeavesInGamutColoursAloneInEverySpace() throws {
         let identity = try CubeParser.parse(CubeParserTests.identityText(size: 17))
-        for space in InputSpace.allCases {
+        for space in InputSpace.allCases where !space.isLog {
             for colour: [CGFloat] in [[0.4, 0.5, 0.6], [0.5, 0.5, 0.5], [0.7, 0.55, 0.4], [0, 0, 0], [1, 1, 1]] {
                 let out = try render(colour, through: identity, in: space)
                 #expect(close(out, colour), "\(space) \(colour) came out \(out)")
@@ -71,6 +71,24 @@ struct InputSpaceTests {
         #expect(close(neutral, [0.3, 0.2, 0.8], within: 0.01), "Display P3 values rotated as they are: \(neutral)")
         let srgb = try render(colour, through: table, in: .srgb)
         #expect(!close(srgb, neutral, within: 0.02), "an sRGB table sees different numbers for the same colour")
+    }
+
+    @Test func onlyTheLogSpaceNeedsConverting() {
+        #expect(InputSpace.allCases.filter(\.isLog) == [.fLog2])
+    }
+
+    @Test func fujifilmFLog2FilesAreRecognisedByTheirHeaderOrTheirName() {
+        let header = "#title:FLog2_to_ACROS\n#Gamma:F-Log2 to ACROS\nLUT_3D_SIZE 33"
+        #expect(InputSpace.guess(fromText: header, fileName: "a.cube") == .fLog2)
+        #expect(InputSpace.guess(fromText: "LUT_3D_SIZE 33", fileName: "FLog2_to_PROVIA_33grid_V.1.00.cube") == .fLog2)
+        #expect(InputSpace.guess(fromText: "#Gamma:f-log2 TO Velvia", fileName: "x.cube") == .fLog2)
+    }
+
+    @Test func otherFilesAreNotTakenForFLog2() {
+        #expect(InputSpace.guess(fromText: "#Gamma:F-Log2C to ACROS\nLUT_3D_SIZE 33", fileName: "a.cube") == .srgb)
+        #expect(InputSpace.guess(fromText: "#Gamma:F-Log to ETERNA\nLUT_3D_SIZE 33", fileName: "a.cube") == .srgb)
+        #expect(InputSpace.guess(fromText: "TITLE \"Warm\"\nLUT_3D_SIZE 17", fileName: "Warm.cube") == .srgb)
+        #expect(InputSpace.guess(fromText: "LUT_3D_SIZE 33", fileName: "FLog2C_to_PROVIA.cube") == .srgb)
     }
 
     @Test func aColourOutsideSRGBIsBroughtInsideItByAnSRGBTable() throws {
