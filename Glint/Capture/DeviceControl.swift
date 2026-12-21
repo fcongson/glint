@@ -63,12 +63,20 @@ enum DeviceControl {
         }
         // Lock auto's exact gains. The ruler shows the nearest stop, which is display only until the user
         // changes it.
-        let gains = d.deviceWhiteBalanceGains
+        guard let gains = usableGains(d) else { return nil }
         let values = d.temperatureAndTintValues(for: gains)
         d.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
         return SeededWhiteBalance(
             kelvin: ExposureScale.nearest(values.temperature, in: ExposureScale.whiteBalanceKelvins),
             tint: values.tint)
+    }
+
+    /// The camera's current gains, or nil while they're outside what it accepts, as they briefly are after a lens
+    /// switch. Converting them to a temperature raises an exception that ends the app.
+    static func usableGains(_ d: some CameraDevice) -> AVCaptureDevice.WhiteBalanceGains? {
+        let g = d.deviceWhiteBalanceGains
+        let range = 1...d.maxWhiteBalanceGain
+        return [g.redGain, g.greenGain, g.blueGain].allSatisfy(range.contains) ? g : nil
     }
 
     /// The gains for a temperature and tint, clamped to what the device accepts (it raises otherwise).
