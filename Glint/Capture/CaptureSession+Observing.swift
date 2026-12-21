@@ -21,7 +21,8 @@ extension CaptureSession {
             d.observe(\.exposureTargetOffset, options: [.initial, .new]) { d, _ in meter.send(d.exposureTargetOffset) },
             d.observe(\.lensPosition, options: [.initial, .new]) { d, _ in lens.send(d.lensPosition) },
             d.observe(\.deviceWhiteBalanceGains, options: [.new]) { d, _ in
-                temperature.send(d.temperatureAndTintValues(for: d.deviceWhiteBalanceGains).temperature)
+                guard let gains = DeviceControl.usableGains(d) else { return }
+                temperature.send(d.temperatureAndTintValues(for: gains).temperature)
             },
             d.observe(\.systemPressureState, options: [.initial, .new]) { [emit, weak self] d, _ in
                 emit.yield(.session(.systemPressure(SystemPressure(d.systemPressureState.level))))

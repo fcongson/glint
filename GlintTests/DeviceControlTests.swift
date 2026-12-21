@@ -83,6 +83,23 @@ struct DeviceControlTests {
         #expect(seeded.tint == 3)
     }
 
+    @Test func gainsOutsideWhatTheCameraAcceptsAreNeverConverted() {
+        let d = FakeCameraDevice()
+        #expect(DeviceControl.usableGains(d) != nil)
+        d.deviceWhiteBalanceGains = AVCaptureDevice.WhiteBalanceGains(redGain: 0, greenGain: 0, blueGain: 0)
+        #expect(DeviceControl.usableGains(d) == nil)
+        d.deviceWhiteBalanceGains = AVCaptureDevice.WhiteBalanceGains(redGain: 2, greenGain: 1, blueGain: 9)
+        #expect(DeviceControl.usableGains(d) == nil)
+    }
+
+    @Test func takingWhiteBalanceOffAutoWithInvalidGainsLocksNothing() {
+        let d = FakeCameraDevice()
+        d.deviceWhiteBalanceGains = AVCaptureDevice.WhiteBalanceGains(redGain: 0, greenGain: 0, blueGain: 0)
+        let take = ManualWhiteBalance(kelvin: 5_500, tint: 0, keep: false)
+        #expect(DeviceControl.applyModes(d, manual: true, exposure: exposure(), whiteBalance: take) == nil)
+        #expect(d.lockedGains == nil)
+    }
+
     @Test func keptWhiteBalanceIsReappliedWithItsGainsClamped() {
         let d = FakeCameraDevice()
         d.gainsForTemperature = AVCaptureDevice.WhiteBalanceGains(redGain: 0.5, greenGain: 1, blueGain: 9)
