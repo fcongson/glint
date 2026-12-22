@@ -1,5 +1,10 @@
 import AVFoundation
 
+extension CMTime {
+    /// An exposure time in microseconds, fine enough that no shutter speed the camera offers is rounded.
+    static func exposure(seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 1_000_000) }
+}
+
 /// What exposure, white balance and focus settings mean for the camera device: which modes to set, what to clamp,
 /// and what to leave alone. Every function expects the device already locked for configuration; `CaptureSession`
 /// locks it, keeps the state these depend on, and reports what they return.
@@ -100,7 +105,7 @@ enum DeviceControl {
     /// otherwise); nil is no limit.
     static func shutterCeilingTarget(_ d: some CameraDevice, seconds: Double?) -> CMTime {
         guard let seconds else { return .invalid }
-        let want = CMTime(seconds: seconds, preferredTimescale: 1_000_000)
+        let want = CMTime.exposure(seconds: seconds)
         return CMTimeMaximum(d.minExposureDuration, CMTimeMinimum(d.maxExposureDuration, want))
     }
 
@@ -119,7 +124,7 @@ enum DeviceControl {
     }
 
     static func clampedDuration(_ d: some CameraDevice, _ denominator: Double) -> CMTime {
-        let want = CMTime(seconds: 1.0 / denominator, preferredTimescale: 1_000_000)
+        let want = CMTime.exposure(seconds: 1.0 / denominator)
         return CMTimeMaximum(d.minExposureDuration, CMTimeMinimum(d.maxExposureDuration, want))
     }
 

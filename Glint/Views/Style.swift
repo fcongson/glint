@@ -2,7 +2,9 @@ import SwiftUI
 
 extension Color {
     /// Glint's accent, the amber from the app icon (#F5A524). Black text on it is about 10:1.
-    static let amber = Color(red: 0xF5 / 255, green: 0xA5 / 255, blue: 0x24 / 255)
+    static let amber = Color(
+        red: Double(PeakingColor.amber.rgb.x), green: Double(PeakingColor.amber.rgb.y),
+        blue: Double(PeakingColor.amber.rgb.z))
     /// The red of the A on a Leica dial (#FF4A3A), marking settings the camera chooses. About 6:1 on black either way.
     static let autoRed = Color(red: 1, green: 0x4A / 255, blue: 0x3A / 255)
 }

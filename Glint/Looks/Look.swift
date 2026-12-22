@@ -141,6 +141,9 @@ extension LookTables {
     }
 }
 
+/// The parameter Core Image's colour-cube filters read the table's colour space from.
+private let inputColorSpaceKey = "inputColorSpace"
+
 extension CIImage {
     /// The image with `table` applied, in the space the table expects (`InputSpace`). Core Image converts into that
     /// space first and back after, so a P3 photo goes through an sRGB table as sRGB. A table over a range other
@@ -155,7 +158,7 @@ extension CIImage {
             filter.setValue(input, forKey: kCIInputImageKey)
             filter.setValue(size, forKey: "inputCubeDimension")
             filter.setValue(data, forKey: "inputCubeData")
-            filter.setValue(space.colorSpace, forKey: "inputColorSpace")
+            filter.setValue(space.colorSpace, forKey: inputColorSpaceKey)
             return filter.outputImage ?? self
         }
     }
@@ -169,7 +172,7 @@ extension CIImage {
         filter.setValue(data, forKey: "inputCurvesData")
         filter.setValue(
             CIVector(x: CGFloat(domain.lowerBound), y: CGFloat(domain.upperBound)), forKey: "inputCurvesDomain")
-        filter.setValue(space.colorSpace, forKey: "inputColorSpace")
+        filter.setValue(space.colorSpace, forKey: inputColorSpaceKey)
         return filter.outputImage ?? self
     }
 }

@@ -19,7 +19,7 @@ struct ReviewImageRenderer: @unchecked Sendable {
     /// result looks like the RAW itself, then given `look`, cut to the lens's `crop` and then to `aspect`. Slow; run
     /// off the main actor.
     func developHEIC(from dng: Data, aspect: AspectRatio, crop: CentreCrop = .whole, look: Look = .neutral) -> Data? {
-        guard let filter = CIRAWFilter(imageData: dng, identifierHint: "com.adobe.raw-image") else { return nil }
+        guard let filter = CIRAWFilter(imageData: dng, identifierHint: RAWImage.typeIdentifier) else { return nil }
         filter.luminanceNoiseReductionAmount = 0
         filter.colorNoiseReductionAmount = 0
         filter.sharpnessAmount = 0
@@ -137,7 +137,7 @@ struct ReviewImageRenderer: @unchecked Sendable {
 
     /// DNG: decode at review size instead of the full sensor resolution.
     private func renderRAW(_ data: Data) -> UIImage? {
-        guard let filter = CIRAWFilter(imageData: data, identifierHint: "com.adobe.raw-image") else { return nil }
+        guard let filter = CIRAWFilter(imageData: data, identifierHint: RAWImage.typeIdentifier) else { return nil }
         let longest = max(filter.nativeSize.width, filter.nativeSize.height)
         if longest > 0 { filter.scaleFactor = Float(min(1, Self.maxPixelSize / longest)) }
         filter.isDraftModeEnabled = true  // review image only: favour speed over final-quality decode
