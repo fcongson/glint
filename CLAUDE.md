@@ -28,7 +28,6 @@ One type, one job. Lint caps sizes, but a file can stay under them and still tak
 - `CaptureSession` is one actor; split it with `CaptureSession+Topic.swift` extensions, not new types. Its members may drop `private` to be shared between those files, because the actor still guards them.
 - `CameraController`'s extensions must not drop `private` or `private(set)`: views would then get past the setters. A method that needs private state stays in the main file.
 - A helper used by one file is `private` in that file, not a file of its own.
-- Keep one copy of a table of constants (a colour matrix, a threshold) and have every user read it, including Metal's caller.
 - A `// MARK:` section whose name no longer covers its contents means a type should come out.
 - A new model or rule type gets its own test file in `GlintTests/`.
 
@@ -36,6 +35,7 @@ One type, one job. Lint caps sizes, but a file can stay under them and still tak
 
 - Don't write `TODO`/`FIXME` or commented-out code (lint rejects both). Write an issue, or delete it.
 - Don't add comments that restate what the code does. Put intent in names, types and tests; a comment is only for a constraint the code can't show (a measured cost, an OS quirk).
+- A value written in more than one place, a number, a colour, a type identifier or a key, is one named constant that every place reads: a colour matrix or threshold table too, and Metal's caller. Tests read the constant they check. The exception is a reference value from outside the code, such as a data sheet figure, which stays written out in the test as the independent check.
 - Behaviour is specified by tests in `GlintTests/`. Change behaviour, change the test in the same commit.
 - Tests run on a phone as well as the simulator, so they can't read the Mac's files (`#filePath`). A test that can only run on one gives the reason: `.enabled(if: onPhone, "why")`.
 - The README feature list must change in the same commit as the behaviour it describes.
