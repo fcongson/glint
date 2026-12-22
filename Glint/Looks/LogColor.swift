@@ -9,13 +9,16 @@ struct Gamut: Sendable {
     let blue: SIMD2<Double>
     let white: SIMD2<Double>
 
+    /// The white point all three gamuts share.
+    static let d65: SIMD2<Double> = [0.3127, 0.3290]
+
     static let displayP3 = Gamut(
-        red: [0.680, 0.320], green: [0.265, 0.690], blue: [0.150, 0.060], white: [0.3127, 0.3290])
+        red: [0.680, 0.320], green: [0.265, 0.690], blue: [0.150, 0.060], white: Gamut.d65)
     static let rec709 = Gamut(
-        red: [0.640, 0.330], green: [0.300, 0.600], blue: [0.150, 0.060], white: [0.3127, 0.3290])
+        red: [0.640, 0.330], green: [0.300, 0.600], blue: [0.150, 0.060], white: Gamut.d65)
     /// Fujifilm's gamut for F-Log and F-Log2 (F-Log2 Data Sheet, section 3).
     static let fGamut = Gamut(
-        red: [0.708, 0.292], green: [0.170, 0.797], blue: [0.131, 0.046], white: [0.3127, 0.3290])
+        red: [0.708, 0.292], green: [0.170, 0.797], blue: [0.131, 0.046], white: Gamut.d65)
 
     /// Linear RGB to CIE XYZ.
     var toXYZ: simd_double3x3 {
@@ -39,13 +42,13 @@ struct Gamut: Sendable {
 /// Fujifilm's F-Log2 curve, as printed in the F-Log2 Data Sheet Ver.1.1 (section 2-3). Input is scene-linear
 /// reflection, where 1 is a perfect white and 0.18 middle grey; output is the 0…1 code value.
 enum FLog2 {
-    private static let a = 5.555556
-    private static let b = 0.064829
-    private static let c = 0.245281
-    private static let d = 0.384316
-    private static let e = 8.799461
-    private static let f = 0.092864
-    private static let cut1 = 0.000889
+    static let a = 5.555556
+    static let b = 0.064829
+    static let c = 0.245281
+    static let d = 0.384316
+    static let e = 8.799461
+    static let f = 0.092864
+    static let cut1 = 0.000889
 
     /// How much reflection one unit of the develop's linear light stands for. At 1, 0.18 in the develop is the 18%
     /// grey the curve is built around. The phone exposes brighter than a Fujifilm camera would, so this is 1.5,

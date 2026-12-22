@@ -7,18 +7,20 @@ import simd
 @Suite("Look baker")
 struct LookBakerTests {
     private let last = Double(LookBaker.size - 1)
+    private let middle = LookBaker.size / 2
+    private let tableSize = 33
 
     /// F-Log2 code back to reflection, the data sheet's inverse (section 2-3), written out separately from the code.
     private func reflection(fromCode code: Double) -> Double {
-        let (a, b, c, d, e, f) = (5.555556, 0.064829, 0.245281, 0.384316, 8.799461, 0.092864)
-        return code >= 0.100686685370811 ? pow(10, (code - d) / c) / a - b / a : (code - f) / e
+        let (a, b, c, d, e, f) = (FLog2.a, FLog2.b, FLog2.c, FLog2.d, FLog2.e, FLog2.f)
+        return code >= e * FLog2.cut1 + f ? pow(10, (code - d) / c) / a - b / a : (code - f) / e
     }
 
-    /// A 33-point cube that does what a camera's F-Log2 to Rec.709 table does, without any film look: log in, the
+    /// A cube that does what a camera's F-Log2 to Rec.709 table does, without any film look: log in, the
     /// scene's colours moved from F-Gamut to Rec.709, and the display curve out. It takes back the anchor, so the
     /// develop's light comes out unchanged.
     private func neutralFLog2Table() throws -> LookTable {
-        let size = 33
+        let size = tableSize
         let move = Gamut.fGamut.matrix(to: .rec709)
         var lines = ["LUT_3D_SIZE \(size)"]
         for b in 0..<size {
@@ -73,9 +75,9 @@ struct LookBakerTests {
     }
 
     @Test func anIdentityTableGivesTheLogCodeOfTheLight() throws {
-        let identity = try CubeParser.parse(CubeParserTests.identityText(size: 33))
+        let identity = try CubeParser.parse(CubeParserTests.identityText(size: tableSize))
         let baked = LookBaker.prepared(identity, for: .fLog2).table
-        for level in [6, 12, 24, 36, 48] {
+        for level in [0.125, 0.25, 0.5, 0.75, 1].map({ Int(last * $0) }) {
             let light = DisplayCurve.decode(Double(level) / last)
             let expected = FLog2.encode(light * FLog2.reflectionPerLinear)
             let got = entry(baked, level, level, level)
@@ -86,8 +88,8 @@ struct LookBakerTests {
     @Test func aCurveBakesToo() throws {
         let curve = try CubeParser.parse("LUT_1D_SIZE 2\n0 0 0\n1 1 1")
         let baked = LookBaker.prepared(curve, for: .fLog2).table
-        let expected = FLog2.encode(DisplayCurve.decode(24 / last) * FLog2.reflectionPerLinear)
-        #expect(close(entry(baked, 24, 24, 24), [expected, expected, expected], within: 0.005))
+        let expected = FLog2.encode(DisplayCurve.decode(Double(middle) / last) * FLog2.reflectionPerLinear)
+        #expect(close(entry(baked, middle, middle, middle), [expected, expected, expected], within: 0.005))
     }
 
     @Test func aTablesTitleSurvivesTheBake() throws {

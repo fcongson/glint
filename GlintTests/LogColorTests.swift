@@ -16,7 +16,7 @@ struct LogColorTests {
     }
 
     @Test func theCurveRisesWithoutAJumpAndStaysInRange() {
-        let joint = 0.000889
+        let joint = FLog2.cut1
         #expect(abs(FLog2.encode(joint - 1e-9) - FLog2.encode(joint + 1e-9)) < 1e-5)
         var last = -1.0
         for step in 0...400 {
