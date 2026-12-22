@@ -48,9 +48,10 @@ enum FLog2 {
     private static let cut1 = 0.000889
 
     /// How much reflection one unit of the develop's linear light stands for. At 1, 0.18 in the develop is the 18%
-    /// grey the curve is built around. Raising it brightens everything and lets highlights reach further up the
-    /// tables' roll-off, which only ends near 7 times white.
-    static let reflectionPerLinear = 1.0
+    /// grey the curve is built around. The phone exposes brighter than a Fujifilm camera would, so this is 1.5,
+    /// chosen on daylight photos: it brings the midtones close to the plain develop. Raising it further brightens
+    /// everything but the highlights only creep up, because the tables' roll-off ends near 7 times white.
+    static let reflectionPerLinear = 1.5
 
     static func encode(_ reflection: Double) -> Double {
         let code = reflection >= cut1 ? c * log10(a * reflection + b) + d : e * reflection + f

@@ -15,7 +15,8 @@ struct LookBakerTests {
     }
 
     /// A 33-point cube that does what a camera's F-Log2 to Rec.709 table does, without any film look: log in, the
-    /// scene's colours moved from F-Gamut to Rec.709, and the display curve out.
+    /// scene's colours moved from F-Gamut to Rec.709, and the display curve out. It takes back the anchor, so the
+    /// develop's light comes out unchanged.
     private func neutralFLog2Table() throws -> LookTable {
         let size = 33
         let move = Gamut.fGamut.matrix(to: .rec709)
@@ -24,7 +25,7 @@ struct LookBakerTests {
             for g in 0..<size {
                 for r in 0..<size {
                     let scene = SIMD3<Double>(Double(r), Double(g), Double(b)) / Double(size - 1)
-                    let linear = move * scene.mapped(reflection(fromCode:))
+                    let linear = move * scene.mapped { reflection(fromCode: $0) / FLog2.reflectionPerLinear }
                     let code = linear.mapped { DisplayCurve.encode(min(max($0, 0), 1)) }
                     lines.append("\(code.x) \(code.y) \(code.z)")
                 }
@@ -76,7 +77,7 @@ struct LookBakerTests {
         let baked = LookBaker.prepared(identity, for: .fLog2).table
         for level in [6, 12, 24, 36, 48] {
             let light = DisplayCurve.decode(Double(level) / last)
-            let expected = FLog2.encode(light)
+            let expected = FLog2.encode(light * FLog2.reflectionPerLinear)
             let got = entry(baked, level, level, level)
             #expect(close(got, [expected, expected, expected], within: 0.012), "level \(level): \(got)")
         }
@@ -85,7 +86,7 @@ struct LookBakerTests {
     @Test func aCurveBakesToo() throws {
         let curve = try CubeParser.parse("LUT_1D_SIZE 2\n0 0 0\n1 1 1")
         let baked = LookBaker.prepared(curve, for: .fLog2).table
-        let expected = FLog2.encode(DisplayCurve.decode(24 / last))
+        let expected = FLog2.encode(DisplayCurve.decode(24 / last) * FLog2.reflectionPerLinear)
         #expect(close(entry(baked, 24, 24, 24), [expected, expected, expected], within: 0.005))
     }
 
