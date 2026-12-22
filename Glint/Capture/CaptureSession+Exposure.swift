@@ -106,7 +106,7 @@ extension CaptureSession {
                     min: format.minExposureDuration.seconds, max: shutterCeiling(d))
             {
                 requestExposure(
-                    duration: CMTime(seconds: next, preferredTimescale: 1_000_000),
+                    duration: CMTime.exposure(seconds: next),
                     iso: AVCaptureDevice.currentISO)
             }
         }

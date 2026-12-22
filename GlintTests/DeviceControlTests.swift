@@ -49,7 +49,7 @@ struct DeviceControlTests {
         _ = DeviceControl.applyModes(
             d, manual: true, exposure: exposure(shutter: 60, auto: auto, bias: -1), whiteBalance: keepKelvin)
         #expect(d.customExposure?.iso == AVCaptureDevice.currentISO)
-        #expect(d.customExposure?.duration == CMTime(seconds: 1.0 / 60, preferredTimescale: 1_000_000))
+        #expect(d.customExposure?.duration == CMTime.exposure(seconds: 1.0 / 60))
         #expect(d.exposureTargetBias == -1)
     }
 

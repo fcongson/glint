@@ -158,7 +158,7 @@ struct MinimumShutterTests {
     @Test func theCeilingIsSetOnTheDeviceWithinItsRange() {
         let d = FakeCameraDevice()
         DeviceControl.applyShutterCeiling(d, seconds: 1.0 / 160)
-        #expect(d.activeMaxExposureDuration == CMTime(seconds: 1.0 / 160, preferredTimescale: 1_000_000))
+        #expect(d.activeMaxExposureDuration == CMTime.exposure(seconds: 1.0 / 160))
         DeviceControl.applyShutterCeiling(d, seconds: 1.0 / 100_000)  // faster than the format can
         #expect(d.activeMaxExposureDuration == d.minExposureDuration)
         DeviceControl.applyShutterCeiling(d, seconds: 60)  // slower than the format can

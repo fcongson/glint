@@ -48,7 +48,7 @@ enum PeakingColor: Int, CaseIterable, Sendable, Codable {
     /// sRGB, 0…1.
     var rgb: SIMD3<Float> {
         switch self {
-        case .amber: SIMD3(245, 165, 36) / 255  // Color.amber, the app's accent
+        case .amber: SIMD3(0xF5, 0xA5, 0x24) / 255  // the app icon's amber, which `Color.amber` reads
         case .red: SIMD3(255, 59, 48) / 255
         case .white: SIMD3(1, 1, 1)
         case .blue: SIMD3(64, 156, 255) / 255

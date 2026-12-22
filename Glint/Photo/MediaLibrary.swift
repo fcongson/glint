@@ -5,6 +5,11 @@ import os
 
 /// Saves finished captures: a copy in the app's Documents folder, plus the Photos library.
 /// `report` receives a short user-facing result ("Saved", "Photos access denied", …) and may be called on any queue.
+enum RAWImage {
+    /// The type of a DNG, as Photos and Core Image take it. `UTType.dng` needs iOS 18.
+    static let typeIdentifier = "com.adobe.raw-image"
+}
+
 enum MediaLibrary {
     private static let timestampFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -50,7 +55,7 @@ enum MediaLibrary {
             guard granted else { report("Photos access denied"); return }
             PHPhotoLibrary.shared().performChanges({
                 let options = PHAssetResourceCreationOptions()
-                if isRAW { options.uniformTypeIdentifier = "com.adobe.raw-image" }
+                if isRAW { options.uniformTypeIdentifier = RAWImage.typeIdentifier }
                 let request = PHAssetCreationRequest.forAsset()
                 request.location = location
                 request.addResource(with: .photo, data: data, options: options)
@@ -126,7 +131,7 @@ enum MediaLibrary {
 
     private static var rawOptions: PHAssetResourceCreationOptions {
         let options = PHAssetResourceCreationOptions()
-        options.uniformTypeIdentifier = "com.adobe.raw-image"
+        options.uniformTypeIdentifier = RAWImage.typeIdentifier
         return options
     }
 
