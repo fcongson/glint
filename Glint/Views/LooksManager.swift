@@ -33,6 +33,10 @@ struct LooksManager: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 header
+                Text(note)
+                    .glintFont(size: 11, relativeTo: .caption2)
+                    .foregroundStyle(Color.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
                 if let message {
                     Text(message)
                         .glintFont(size: 11, relativeTo: .caption2)
@@ -43,10 +47,6 @@ struct LooksManager: View {
                 ForEach(Array(looks.enumerated()), id: \.element.id) { index, look in
                     row(look, index: index, count: looks.count)
                 }
-                Text(note)
-                    .glintFont(size: 11, relativeTo: .caption2)
-                    .foregroundStyle(Color.white.opacity(0.7))
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .scrollBounceBehavior(.basedOnSize)
