@@ -31,9 +31,7 @@ enum SystemPressure: Int, Comparable, Sendable {
     /// stays: it's a small CPU job on preview-sized frames, a few times a second.
     var pausesViewfinderAids: Bool { self >= .serious }
 
-    /// Critical and up: the preview drops to `reducedFrameRate` in PHOTO. Never in VIDEO, where the frame rate is
-    /// the recording's.
+    /// Critical and up: the preview drops to `PreviewFrameRate.reduced` in PHOTO. Never in VIDEO, where the frame
+    /// rate is the recording's.
     var reducesFrameRate: Bool { self >= .critical }
-
-    static let reducedFrameRate: Int32 = 15
 }

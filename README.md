@@ -45,7 +45,7 @@ A raw-first iPhone camera. It captures Bayer RAW (DNG) stills with no multi-fram
 
 **Behaviour**
 - **Remembered settings:** PHOTO or VIDEO, the formats, AUTO or MANUAL and its values, the viewfinder aids and everything in SET (except VIDEO's light) come back at launch. It starts on the main lens with autofocus.
-- **Heat and load:** Glint watches the camera's system pressure and gives things up in order: at *fair*, peaking analyses every other frame; at *serious*, peaking, AF squares and zebras switch off; at *critical*, PHOTO's preview drops to 15 fps. Low Power Mode switches off the histogram, peaking, AF squares and zebras.
+- **Heat and load:** Glint watches the camera's system pressure and gives things up in order: at *fair*, peaking analyses every other frame; at *serious*, peaking, AF squares and zebras switch off; at *critical*, PHOTO's preview drops to 15 fps (it normally runs at 24, to save battery). Low Power Mode switches off the histogram, peaking, AF squares and zebras.
 - **Interruptions:** when the system takes the camera away, the viewfinder says why until it's back. A recording that stops by itself still saves what it has.
 - **VoiceOver:** Glint describes faces and the horizon, the AF | MF switch reads as a switch, and the focus rail, PK and ZEB are adjustable by swiping, as are the FILE, ASP and FLASH chips, which step through their settings. Each tool row chip says its name and value, and a dimmed one says why.
 - **Text size:** Glint's text grows with the system text size, up to the largest size before the accessibility sizes so the controls still fit around the picture. SET's notes, which wrap, grow all the way.

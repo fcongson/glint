@@ -23,10 +23,7 @@ extension CaptureSession {
         updateResponsiveCapture()
         setConnections()
         commitConfiguration()
-        if !video {
-            raisedMaxFrameDuration = false  // the preset put the format's defaults back
-            if frameRateReduced { applyFrameRateLimit(d) }
-        }
+        if !video { raisedMaxFrameDuration = false }  // the preset put the format's defaults back
         if video { checkHardwareCost() }
         restoreAfterReconfiguration()
         let info = applyDeviceSettings(d)
