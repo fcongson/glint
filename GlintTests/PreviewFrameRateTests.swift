@@ -34,8 +34,26 @@ struct PreviewFrameRateTests {
         await session.setCaptureMode(video: false, format: VideoFormat(), withAudio: false)
         #expect(await session.shortestFrame == normal)
     }
+
+    @Test(.enabled(if: onPhone, "needs a camera"))
+    func everyLensRunsThePreviewAtTheNormalRate() async throws {
+        let session = CaptureSession(viewfinder: nil)
+        await session.configureAndStart()
+        defer { session.enqueue { $0.setRunning(false) } }
+        let normal = 1 / Double(PreviewFrameRate.normal)
+
+        let devices = await session.lensDeviceIDs
+        try #require(devices.count > 1, "a phone with one camera has nothing to switch between")
+        for id in devices + devices.prefix(1) {
+            await session.switchLens(to: Lens(id: id, fieldOfView: 60, mainFieldOfView: 60))
+            #expect(await session.lensInUse == id)
+            #expect(await session.shortestFrame == normal)
+        }
+    }
 }
 
 extension CaptureSession {
+    fileprivate var lensDeviceIDs: [String] { lensDevices.keys.sorted() }
+    fileprivate var lensInUse: String? { device?.uniqueID }
     fileprivate var shortestFrame: Double? { device?.activeVideoMinFrameDuration.seconds }
 }
