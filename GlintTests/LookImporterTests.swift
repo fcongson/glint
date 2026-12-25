@@ -38,7 +38,7 @@ struct LookImporterTests {
         }
     }
 
-    @Test func aFileOverTheLimitIsRefusedBeforeItIsRead() {
+    @Test func dataOverTheLimitIsRefused() {
         let big = Data(count: CubeParser.maxFileBytes + 1)
         #expect(throws: LookImportError.invalid(.tooLarge)) { try LookImporter.prepare(big, fileName: "x.cube") }
     }
