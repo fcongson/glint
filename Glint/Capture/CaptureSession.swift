@@ -290,7 +290,7 @@ actor CaptureSession {
         analyzer.setWhiteKey(whiteKey(for: d))
         exposureQueue.reset()  // what was waiting was meant for the previous lens
         observeMeterAndLens(d)
-        if frameRateReduced { applyFrameRateLimit(d) }  // a new lens starts at its format's default
+        applyFrameRateLimit(d)  // a new lens or format starts at its own default
         focusHeld = false  // a new lens or format starts in auto, so a long press's hold is over
         exposureHeld = false
         faceDetector.selectFaces()
@@ -306,8 +306,8 @@ actor CaptureSession {
 
     // MARK: System pressure
 
-    /// Under critical system pressure the preview drops to `SystemPressure.reducedFrameRate` in PHOTO, the last step
-    /// before the system would stop the camera. VIDEO keeps its frame rate: it's the recording's.
+    /// Under critical system pressure the preview drops from `PreviewFrameRate.normal` to `.reduced` in PHOTO, the
+    /// last step before the system would stop the camera. VIDEO keeps its frame rate: it's the recording's.
     func setFrameRateReduced(_ reduced: Bool) {
         guard reduced != frameRateReduced else { return }
         frameRateReduced = reduced
@@ -315,26 +315,26 @@ actor CaptureSession {
     }
 
     /// Caps the frame rate by setting the shortest frame (`activeVideoMinFrameDuration`). The longest frame is only
-    /// lengthened if it has to be, so a manual exposure longer than the reduced frame isn't cut short; restoring
-    /// puts back only what was changed.
+    /// lengthened if it has to be, so a manual exposure longer than the frame isn't cut short; going back to the
+    /// normal rate puts back only what was changed.
     func applyFrameRateLimit(_ d: AVCaptureDevice) {
         guard !isVideo else { return }
-        let rate = SystemPressure.reducedFrameRate
+        let rate = PreviewFrameRate.target(isReduced: frameRateReduced)
+        let supported = d.activeFormat.videoSupportedFrameRateRanges.contains {
+            $0.minFrameRate <= Double(rate) && Double(rate) <= $0.maxFrameRate
+        }
+        guard supported else { return }
         withLockedDevice(d, failure: "Frame rate") { d in
-            if frameRateReduced {
-                guard d.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= Double(rate) })
-                else { return }
-                let frame = CMTime(value: 1, timescale: rate)
-                if CMTimeCompare(d.activeVideoMaxFrameDuration, frame) < 0 {
-                    d.activeVideoMaxFrameDuration = frame
-                    raisedMaxFrameDuration = true
-                }
-                d.activeVideoMinFrameDuration = frame
-            } else {
-                d.activeVideoMinFrameDuration = .invalid  // the format's default
-                if raisedMaxFrameDuration { d.activeVideoMaxFrameDuration = .invalid }
+            if !frameRateReduced, raisedMaxFrameDuration {
+                d.activeVideoMaxFrameDuration = .invalid  // the format's default
                 raisedMaxFrameDuration = false
             }
+            let frame = CMTime(value: 1, timescale: rate)
+            if CMTimeCompare(d.activeVideoMaxFrameDuration, frame) < 0 {
+                d.activeVideoMaxFrameDuration = frame
+                raisedMaxFrameDuration = true
+            }
+            d.activeVideoMinFrameDuration = frame
         }
     }
 }
