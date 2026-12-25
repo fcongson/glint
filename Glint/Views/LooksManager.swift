@@ -19,10 +19,13 @@ struct LooksManager: View {
     private static let fileTypes = [UTType(filenameExtension: "cube", conformingTo: .data) ?? .data, .plainText]
 
     var body: some View {
-        if let draft {
-            LookImportPanel(cam: cam, draft: draft) { self.draft = nil }
-        } else {
-            list
+        // A sheet, not a page of SET: inside the viewfinder, the keyboard would squeeze the panel with the picture.
+        list.sheet(isPresented: Binding(get: { draft != nil }, set: { if !$0 { draft = nil } })) {
+            if let draft {
+                LookImportPanel(cam: cam, draft: draft) { self.draft = nil }
+                    .padding(16)
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 
@@ -176,7 +179,8 @@ struct LooksManager: View {
                 renaming = look
             }
             Picker(
-                "Colour space", selection: Binding(get: { look.inputSpace }, set: { library.setInputSpace(look, $0) })
+                InputSpace.heading,
+                selection: Binding(get: { look.inputSpace }, set: { library.setInputSpace(look, $0) })
             ) {
                 ForEach(InputSpace.allCases, id: \.self) { Text($0.name).tag($0) }
             }

@@ -5,16 +5,19 @@ import Foundation
 /// fed that, and a wrong choice gives wrong colours with no error, so each look says which it wants and the photo is
 /// converted into it before the lookup, and back out after.
 enum InputSpace: String, Sendable, Codable, CaseIterable {
-    /// What Glint's own looks are graded in: the developed photo as it is, in Display P3.
-    case glintNeutral
     /// An ordinary display-referred table, such as most photo and Rec.709 video LUTs.
     case srgb
+    /// What Glint's own looks are graded in: the developed photo as it is, in Display P3.
+    case glintNeutral
     /// Fujifilm's F-Log2 video looks: F-Log2 in, Rec.709 out. Converted into an ordinary table by `LookBaker`.
     case fLog2
 
+    /// The question the choice answers, over the options wherever a look's space is set.
+    static let heading = "This LUT expects"
+
     var name: String {
         switch self {
-        case .glintNeutral: "Glint neutral"
+        case .glintNeutral: "Glint photo (P3)"
         case .srgb: "sRGB / Rec.709"
         case .fLog2: "F-Log2 (Fujifilm)"
         }

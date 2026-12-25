@@ -49,14 +49,7 @@ struct LookImportPanel: View {
                     .background(Color(white: 0.16).opacity(0.95), in: Capsule())
                     .accessibilityLabel("Look name")
                     .accessibilityIdentifier("lookName")
-                SegmentedSwitch(
-                    label: "Colour space",
-                    options: [
-                        SwitchOption(title: "sRGB", value: InputSpace.srgb),
-                        SwitchOption(title: "GLINT", value: InputSpace.glintNeutral),
-                        SwitchOption(title: "F-LOG2", value: InputSpace.fLog2),
-                    ],
-                    selection: space, onSelect: { space = $0 }, height: 34)
+                spaceChoice
                 Text(space.explanation)
                     .glintFont(size: 11, relativeTo: .caption2)
                     .foregroundStyle(Color.white.opacity(0.7))
@@ -73,6 +66,36 @@ struct LookImportPanel: View {
         .scrollBounceBehavior(.basedOnSize)
         .task { original = LookPreview.original() }
         .task(id: space) { result = await LookPreview.applying(draft.table, in: space) }
+    }
+
+    /// A row each, not a segmented switch: the names are too long to sit side by side, more so in large text.
+    private var spaceChoice: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(InputSpace.heading)
+                .glintFont(size: 12, weight: .semibold)
+                .foregroundStyle(Color.white)
+                .accessibilityHidden(true)  // the group's label
+            ForEach(InputSpace.allCases, id: \.self) { option in
+                let selected = option == space
+                Button {
+                    space = option
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selected ? Color.amber : Color.white.opacity(0.5))
+                        Text(option.name).foregroundStyle(Color.white).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .glintFont(size: 13, weight: .semibold)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(InputSpace.heading)
     }
 
     private func picture(_ image: CGImage?, _ title: String) -> some View {
