@@ -9,12 +9,12 @@ struct ReviewView: View {
     let onDelete: ((ReviewEntry) async -> Bool)?
     @State private var entries: [ReviewEntry]
     @State private var selection: String?
-    /// The photos on pages that are on or near the screen, for the details card (see `ReviewPage`).
+    /// The photos on pages that are on or near the screen, for the details (see `ReviewPage`).
     @State private var loaded: [String: Shot] = [:]
     @State private var loadedVideos: [String: VideoInfo] = [:]
     @State private var isDeleting = false
-    /// Whether the photo on screen is zoomed in, which clears the details card off the pixels.
-    @State private var isZoomed = false
+    /// Stays as set while swiping between photos; review opens with the photo alone.
+    @State private var showingDetails = false
     @Environment(\.dismiss) private var dismiss
 
     init(entries: [ReviewEntry], angle: Angle, onDelete: ((ReviewEntry) async -> Bool)? = nil) {
@@ -24,7 +24,6 @@ struct ReviewView: View {
         _selection = State(initialValue: entries.last?.id)  // open on the newest photo
     }
 
-    private var current: Shot? { selection.flatMap { loaded[$0] } }
     private var currentEntry: ReviewEntry? { entries.first { $0.id == selection } }
 
     var body: some View {
@@ -32,54 +31,23 @@ struct ReviewView: View {
             Color.black.ignoresSafeArea()
                 .onTapGesture { dismiss() }
                 .accessibilityHidden(true)  // the "Back to camera" button is the accessible way out
-            // Swipe sideways to move between photos.
-            TabView(selection: $selection) {
-                ForEach(entries) { entry in
-                    Group {
-                        if entry.isVideo {
-                            VideoReviewPage(
-                                entry: entry, isCurrent: selection == entry.id,
-                                onLoaded: { loadedVideos[entry.id] = $0 }, onUnloaded: { loadedVideos[entry.id] = nil })
-                        } else {
-                            ReviewPage(
-                                entry: entry, angle: angle, onTap: { dismiss() },
-                                onZoomChange: { if selection == entry.id { isZoomed = $0 } },
-                                onLoaded: { loaded[entry.id] = $0 }, onUnloaded: { loaded[entry.id] = nil }
-                            )
-                        }
-                    }
-                    .tag(Optional(entry.id))
-                }
+            // The details take their own room under the photo, never a place on top of it.
+            VStack(spacing: 0) {
+                pages
+                    .ignoresSafeArea(edges: showingDetails ? .top : .all)
+                if showingDetails { details }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .ignoresSafeArea()
-            if let selection, let video = loadedVideos[selection] {
-                VStack {
-                    Spacer()
-                    videoCard(for: video)
-                        .accessibilityElement(children: .combine)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 24)
-                }
-                .allowsHitTesting(false)
-            } else if let shot = current, !isZoomed {
-                // The card stays put at the bottom, like the camera buttons; only the settings row's items turn.
-                VStack {
-                    Spacer()
-                    infoCard(for: shot)
-                        .accessibilityElement(children: .combine)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 24)
-                }
-                .animation(.easeInOut(duration: 0.3), value: angle)
-                .allowsHitTesting(false)
-            }
+            .animation(.easeInOut(duration: 0.3), value: showingDetails)
             // Explicit way back to the camera, and the way to delete; the icons turn with the device like the other
             // controls.
             VStack {
                 HStack {
                     roundButton("xmark", label: "Back to camera") { dismiss() }
                     Spacer()
+                    roundButton(
+                        showingDetails ? "info.circle.fill" : "info.circle",
+                        label: showingDetails ? "Hide details" : "Show details"
+                    ) { showingDetails.toggle() }
                     if onDelete != nil, currentEntry?.canDelete == true {
                         roundButton("trash", label: currentEntry?.isVideo == true ? "Delete video" : "Delete photo") {
                             Task { await deleteCurrent() }
@@ -93,7 +61,47 @@ struct ReviewView: View {
             .padding(.top, 8)
         }
         .accessibilityAction(.escape) { dismiss() }  // two-finger scrub closes the review
-        .onChange(of: selection) { isZoomed = false }
+    }
+
+    /// Swipe sideways to move between photos.
+    private var pages: some View {
+        TabView(selection: $selection) {
+            ForEach(entries) { entry in
+                Group {
+                    if entry.isVideo {
+                        VideoReviewPage(
+                            entry: entry, isCurrent: selection == entry.id,
+                            onLoaded: { loadedVideos[entry.id] = $0 }, onUnloaded: { loadedVideos[entry.id] = nil })
+                    } else {
+                        ReviewPage(
+                            entry: entry, angle: angle, onTap: { dismiss() },
+                            onSwipe: { showingDetails = $0.showsDetails },
+                            onLoaded: { loaded[entry.id] = $0 }, onUnloaded: { loaded[entry.id] = nil }
+                        )
+                    }
+                }
+                .tag(Optional(entry.id))
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
+    /// As tall as it needs, up to half the screen, then it scrolls: large text mustn't push the photo away.
+    @ViewBuilder private var details: some View {
+        if let selection, let video = loadedVideos[selection] {
+            fitted(ReviewVideoCard(info: video))
+        } else if let selection, let shot = loaded[selection] {
+            fitted(ReviewPhotoCard(shot: shot, angle: angle))
+        }
+    }
+
+    private func fitted(_ card: some View) -> some View {
+        let padded = card.accessibilityElement(children: .combine).padding(.horizontal, 16).padding(.vertical, 8)
+        return ViewThatFits(in: .vertical) {
+            padded
+            ScrollView { padded }
+        }
+        .transition(.move(edge: .bottom))
     }
 
     private func roundButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
@@ -123,126 +131,6 @@ struct ReviewView: View {
         loaded[entry.id] = nil
         if let next { selection = entries[next].id } else { dismiss() }
     }
-
-    /// Capture details above, the settings the photo was taken with below; each part is skipped when the metadata lacks it.
-    @ViewBuilder
-    private func infoCard(for shot: Shot) -> some View {
-        let info = shot.info
-        VStack(alignment: .leading, spacing: 8) {
-            if let date = info.capturedAt {
-                Text(date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).year().hour().minute()))
-                    .glintFont(size: 13, weight: .semibold)
-                    .foregroundStyle(Color.white)
-            }
-            HStack {
-                if let camera = info.cameraModel {
-                    Text(camera).lineLimit(1).minimumScaleFactor(0.7)
-                }
-                Spacer()
-                if let look = info.look {
-                    Text(look.name.uppercased())
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(Color.white.opacity(0.15), in: Capsule())
-                        .accessibilityLabel("\(look.name) look")
-                }
-                Text(SettingsText.format(info.format))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(Color.white.opacity(0.15), in: Capsule())
-            }
-            .glintFont(size: 12, weight: .medium)
-            .foregroundStyle(Color.white)
-            if let lens = info.lensModel {
-                Text(lens).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            if let detail = fileDetail(for: info) {
-                Text(detail)
-            }
-            if let location = shot.location {
-                Label(shot.place ?? SettingsText.coordinates(location.coordinate), systemImage: "location.fill")
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            settingsStrip(for: info)
-        }
-        .glintFont(size: 11)
-        .foregroundStyle(Color.white.opacity(0.7))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    /// The settings the photo was taken with, side by side, each turned with the phone.
-    private func settingsStrip(for info: PhotoInfo) -> some View {
-        HStack(spacing: 14) {
-            ForEach(rows(for: info), id: \.label) { row in
-                VStack(spacing: 2) {
-                    Text(row.label)
-                        .glintFont(size: 9, weight: .medium)
-                        .foregroundStyle(Color.white.opacity(0.6))
-                    Text(row.value)
-                        .glintFont(size: 14, weight: .semibold)
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                .rotationEffect(angle)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
-    }
-
-    /// The recording's date and details, above the player's own controls.
-    private func videoCard(for info: VideoInfo) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let date = info.capturedAt {
-                Text(date.formatted(.dateTime.weekday(.wide).day().month(.abbreviated).year().hour().minute()))
-                    .glintFont(size: 13, weight: .semibold)
-                    .foregroundStyle(Color.white)
-            }
-            HStack {
-                Text(SettingsText.videoDetail(info))
-                Spacer()
-                if let codec = info.codec {
-                    Text(codec)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(Color.white.opacity(0.15), in: Capsule())
-                        .foregroundStyle(Color.white)
-                }
-            }
-        }
-        .glintFont(size: 11, weight: .medium)
-        .foregroundStyle(Color.white.opacity(0.7))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    /// "12 MP • 3024 × 4032 • 3.1 MB", leaving out whatever isn't known.
-    private func fileDetail(for info: PhotoInfo) -> String? {
-        var parts: [String] = []
-        if let w = info.pixelWidth, let h = info.pixelHeight {
-            parts.append(SettingsText.megapixels(width: w, height: h))
-            parts.append(SettingsText.dimensions(width: w, height: h))
-        }
-        if info.fileBytes > 0 { parts.append(SettingsText.fileSize(bytes: info.fileBytes)) }
-        return parts.isEmpty ? nil : parts.joined(separator: " \u{2022} ")
-    }
-
-    /// Label/value pairs, skipping anything the photo's metadata didn't report.
-    private func rows(for info: PhotoInfo) -> [(label: String, value: String)] {
-        var rows: [(label: String, value: String)] = []
-        if let iso = info.iso { rows.append(("ISO", "\(iso)")) }
-        if let seconds = info.exposureSeconds { rows.append(("SHUTTER", SettingsText.shutter(seconds: seconds))) }
-        if let f = info.fNumber { rows.append(("APERTURE", SettingsText.aperture(f))) }
-        if let mm = info.focalLength35mm { rows.append(("FOCAL", "\(mm)mm")) }
-        if let ev = info.exposureBias { rows.append(("EV", SettingsText.exposureBias(ev))) }
-        if let whiteBalance = info.whiteBalance { rows.append(("WB", SettingsText.whiteBalance(whiteBalance))) }
-        return rows
-    }
 }
 
 /// One photo in review. Shots keep their review image compressed, so the page decodes it when it comes on screen
@@ -252,7 +140,7 @@ private struct ReviewPage: View {
     let entry: ReviewEntry
     let angle: Angle
     let onTap: () -> Void
-    let onZoomChange: (Bool) -> Void
+    let onSwipe: (ReviewSwipe) -> Void
     let onLoaded: (Shot) -> Void
     let onUnloaded: () -> Void
     @State private var shot: Shot?
@@ -271,7 +159,6 @@ private struct ReviewPage: View {
                         image: shown, fullLongSide: fullLongSide, onTap: onTap,
                         onZoomChange: { zoomed in
                             isZoomed = zoomed
-                            onZoomChange(zoomed)
                             if zoomed { Task { await loadFullResolution() } }
                         })
                 } else {
@@ -285,6 +172,13 @@ private struct ReviewPage: View {
             .accessibilityValue(isZoomed ? "Zoomed in" : "Fits the screen")
         }
         .animation(.easeInOut(duration: 0.3), value: angle)
+        // In screen terms, however the phone is held: across the screen is how you page. Zoomed, a drag pans.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 20).onEnded { drag in
+                if let swipe = ReviewSwipe(translation: drag.translation) { onSwipe(swipe) }
+            },
+            including: isZoomed ? .subviews : .all
+        )
         .task { await load() }
         .onDisappear {
             image = nil
