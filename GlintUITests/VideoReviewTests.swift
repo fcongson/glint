@@ -44,6 +44,12 @@ final class VideoReviewTests: XCTestCase {
         XCTAssertTrue(videoPage.waitForExistence(timeout: 15), "the newest item is the clip")
     }
 
+    private func showDetails() {
+        let show = app.buttons["Show details"]
+        XCTAssertTrue(show.waitForExistence(timeout: 10), "the details button")
+        show.tap()
+    }
+
     func testARecordingAppearsInReviewAndKeepsRecordingWorking() {
         recordAndReview(seconds: 2)
         app.buttons["Back to camera"].tap()
@@ -52,6 +58,7 @@ final class VideoReviewTests: XCTestCase {
 
     func testReviewShowsTheClipsDetails() {
         recordAndReview(seconds: 2)
+        showDetails()
         XCTAssertTrue(card(containing: "00:0").waitForExistence(timeout: 10), "the clip's length")
         XCTAssertTrue(card(containing: "fps").exists, "its frame rate")
         XCTAssertTrue(card(containing: "HEVC").exists, "and its codec")
@@ -75,6 +82,7 @@ final class VideoReviewTests: XCTestCase {
 
     func testDeletingAClipRemovesItFromReview() {
         recordAndReview(seconds: 3)
+        showDetails()
         let details = card(containing: "fps")
         XCTAssertTrue(details.waitForExistence(timeout: 10), "this clip's details")
         let label = details.label  // date, length and size: this clip and no other

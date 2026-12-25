@@ -67,6 +67,14 @@ final class ReviewZoomUITests: XCTestCase {
         XCTAssertTrue(details.waitForNonExistence(timeout: 5))
     }
 
+    func testSwipingUpWhileZoomedPansInsteadOfShowingTheDetails() {
+        photo.doubleTap()
+        XCTAssertTrue(waitForValue("Zoomed in"))
+        photo.swipeUp()
+        XCTAssertFalse(details.waitForExistence(timeout: 2), "the drag pans the photo")
+        XCTAssertEqual(photo.value as? String, "Zoomed in")
+    }
+
     func testATapWhileZoomedStaysInReview() {
         photo.doubleTap()
         XCTAssertTrue(waitForValue("Zoomed in"))
