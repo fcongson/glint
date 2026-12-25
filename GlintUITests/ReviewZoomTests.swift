@@ -42,13 +42,29 @@ final class ReviewZoomUITests: XCTestCase {
         XCTAssertTrue(waitForValue("Fits the screen"), "a second double-tap zooms back out")
     }
 
-    func testPinchingInZoomsAndTheDetailsCardStepsAside() {
-        XCTAssertTrue(details.waitForExistence(timeout: 5), "the details card shows while the photo fits")
+    func testPinchingInAndOutZooms() {
         photo.pinch(withScale: 4, velocity: 3)
         XCTAssertTrue(waitForValue("Zoomed in"), "pinching in zooms")
-        XCTAssertFalse(details.exists, "the details card is cleared off the pixels")
         photo.pinch(withScale: 0.1, velocity: -3)
         XCTAssertTrue(waitForValue("Fits the screen"), "pinching out fits the photo again")
+    }
+
+    func testTheDetailsButtonShowsThemBelowThePhoto() {
+        XCTAssertFalse(details.exists, "review opens with nothing over the photo")
+        app.buttons["Show details"].tap()
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(photo.frame.maxY, details.frame.minY, "the photo makes room for them")
+        photo.doubleTap()
+        XCTAssertTrue(waitForValue("Zoomed in"), "zoom still works beside the details")
+        app.buttons["Hide details"].tap()
+        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+    }
+
+    func testSwipingUpShowsTheDetailsAndDownHidesThem() {
+        photo.swipeUp()
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        photo.swipeDown()
+        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
     }
 
     func testATapWhileZoomedStaysInReview() {
