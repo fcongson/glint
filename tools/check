@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One entry point for every check. CI and the git hook run this too.
+# One entry point for every check. The git hook runs this too.
 #   tools/check           format, lint, build, unit tests
 #   tools/check --fast    format and lint only (what the pre-commit hook runs)
 #   tools/check --fix     apply swift-format, then run the rest

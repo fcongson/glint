@@ -4,7 +4,7 @@ A raw-first iPhone camera app (Swift 6, SwiftUI, AVFoundation). The README descr
 
 ## Checks
 
-Run `tools/check` before pushing. CI runs `tools/check --fast` only, because GitHub's runners lack the Xcode this project needs; build and tests run locally.
+Run `tools/check` before pushing. There is no CI: build and tests run locally, and the pre-commit hook covers format and lint.
 
 - `tools/check --fast`: swift-format, SwiftLint and the baseline ratchet only (the pre-commit hook).
 - `tools/check --fix`: apply swift-format first.
