@@ -26,6 +26,8 @@ struct ContentView: View {
             }
             .ignoresSafeArea(edges: .top)
         }
+        // Typing happens in sheets and alerts over this screen, which mustn't squeeze the camera layout behind them.
+        .ignoresSafeArea(.keyboard)
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .statusBarHidden(true)
