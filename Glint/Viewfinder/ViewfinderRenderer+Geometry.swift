@@ -8,6 +8,15 @@ extension ViewfinderRenderer {
         max(1, (max(width, height) + targetSize - 1) / targetSize)
     }
 
+    /// Magnified, a mask texel this many screen pixels across or more is a heavy enough line by itself.
+    static let heavyTexel: Float = 1.5
+
+    /// How many texels to thicken outlines by. Magnified at 1:1 a texel is still only a screen pixel, so it takes
+    /// the chosen weight like the unmagnified picture.
+    static func outlineReach(_ lines: PeakingLines, zoom: Float, screenPixelsPerTexel: Float) -> Float {
+        zoom > 1 && screenPixelsPerTexel >= heavyTexel ? 0 : lines.reach
+    }
+
     /// The upright picture's size as a fraction of the view when fitted inside it (like `.resizeAspect`).
     static func fitScale(frameWidth: Int, frameHeight: Int, viewSize: CGSize) -> SIMD2<Float> {
         let picture = Float(frameHeight) / Float(frameWidth)  // upright: the landscape frame turned

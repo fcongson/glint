@@ -13,9 +13,9 @@ import QuartzCore
 /// first frame is drawn, or if frames stop (some ProRes configurations can't run alongside a video data output).
 ///
 /// Per frame, all on the GPU (Viewfinder.metal), the way cameras peak:
-/// 1. Analyse at full resolution, up to a long side of 4096 (12 MP frames as they are; 48 MP ones shrunk by
-///    averaging 2×2 blocks). Shrinking a frame shrinks its blur too, so a slightly soft edge would look crisp;
-///    at full size the test matches what you'll see zoomed into the photo.
+/// 1. Analyse the frame as delivered (screen-sized for peaking alone, full-size while magnifying or showing AF
+///    squares), shrunk by averaging blocks past a long side of 4096. Shrinking a frame shrinks its blur too, so a
+///    slightly soft edge looks a little crisper than it is; magnified, it matches what you'll see in the photo.
 /// 2. Blur lightly (3×3 binomial, its own pass to keep reads down at full resolution), so single-pixel noise isn't
 ///    taken for detail.
 /// 3. Measure how crisp each edge is (`peakingSharpness`): its slope across ±1 pixel against its slope across ±3.
@@ -305,16 +305,15 @@ final class ViewfinderRenderer: @unchecked Sendable {
             let centre = Magnifier.pictureCenter(viewCenter: magnifier.center, scale: frame.scale, zoom: zoom)
             magnify = SIMD4(centre.x, centre.y, zoom, 0)
         }
-        let appearance = settings.appearance
-        // Magnified, the mask's texels are already a few screen pixels across: draw them as they are.
-        let reach = magnify.z > 1 ? 0 : appearance.lines.reach
+        let perPixel = frame.pictureWidthOnScreen / Float(frame.work.height) * magnify.z
+        let reach = outlineReach(settings.appearance.lines, zoom: magnify.z, screenPixelsPerTexel: perPixel)
         let squares = areas?.shaderUniforms(
             width: frame.work.width, height: frame.work.height,
-            screenPixelsPerFramePixel: frame.pictureWidthOnScreen / Float(frame.work.height) * magnify.z)
+            screenPixelsPerFramePixel: perPixel)
         return Uniforms(
             scale: frame.scale,
             matrix: frame.matrix,
-            color: SIMD4(appearance.color.rgb, 1),
+            color: SIMD4(settings.appearance.color.rgb, 1),
             lines: SIMD4(1 / Float(mask.width), 1 / Float(mask.height), reach, outlines ? 1 : 0),
             magnify: magnify,
             // Stripes about 7 points wide at the screen's scale (drawable pixels per point ≈ 3).

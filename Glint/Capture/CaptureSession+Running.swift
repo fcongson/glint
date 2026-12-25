@@ -57,7 +57,7 @@ extension CaptureSession {
         }
         let output = analyzer.output
         // Normally attached since setup; then frames are just switched on or off, which is immediate. Only a change
-        // of frame size (peaking or magnifying, which need full resolution) reconfigures the session.
+        // of frame size (magnifying or AF squares, which need full resolution) reconfigures the session.
         if session.outputs.contains(output) {
             if analyzer.needsReconfiguration(for: wants) {
                 session.beginConfiguration()

@@ -15,7 +15,8 @@ struct ZebraTests {
 
     @Test func zebrasAloneDontNeedFullResolutionFrames() {
         #expect(!ViewfinderSettings(zebras: .hundred).needsFullResolution)
-        #expect(ViewfinderSettings(outlines: true, zebras: .hundred).needsFullResolution)
+        #expect(!ViewfinderSettings(outlines: true, zebras: .hundred).needsFullResolution)
+        #expect(ViewfinderSettings(focusAreas: true).needsFullResolution)
         let magnified = Magnifier(center: .init(x: 0.5, y: 0.5), magnification: .actual)
         #expect(ViewfinderSettings(magnifier: magnified, zebras: .hundred).needsFullResolution)
     }
