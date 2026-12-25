@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Finds unused code with Periphery. Needs `brew install periphery` and a full build, so it runs locally, not in CI.
+# Finds unused code with Periphery. Needs `brew install periphery` and a full build, so it is not part of tools/check.
 # Periphery can't read this project's Xcode 27 file format, so it scans the compiler's index instead.
 #   tools/dead-code                  report unused code (non-zero exit if any is new)
 #   tools/dead-code --write-baseline accept the current findings
