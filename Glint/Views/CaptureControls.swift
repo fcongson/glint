@@ -73,8 +73,8 @@ struct CaptureControls: View {
             case .video: recordButton
             }
         }
-        .disabled(cam.isCameraDenied)
-        .opacity(cam.isCameraDenied ? 0.4 : 1)
+        .disabled(cam.isCameraDenied || cam.covers.isCovered)
+        .opacity(cam.isCameraDenied || cam.covers.isCovered ? 0.4 : 1)
     }
 
     private var shutterButton: some View {
@@ -131,7 +131,7 @@ struct CaptureControls: View {
         .fullScreenCover(isPresented: $showReview) {
             ReviewView(entries: reviewEntries, angle: deviceAngle, onDelete: deleteFromReview)
         }
-        .onChange(of: showReview) { _, isReviewing in cam.setReviewing(isReviewing) }  // saves battery
+        .onChange(of: showReview) { _, isShown in cam.setCovered(by: .review, isShown: isShown) }  // saves battery
     }
 
     /// In the app, review pages through every photo Glint has saved, once Photos can be read (the first time asks).

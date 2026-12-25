@@ -41,6 +41,17 @@ final class LooksManagerTests: XCTestCase {
         XCTAssertTrue(menu.buttons["manageLooks"].waitForExistence(timeout: 3), "Back returns to the page")
     }
 
+    func testTheCameraRestsBehindTheListAndComesBack() {
+        let shutter = app.buttons["Take photo"]
+        let menu = openLooks()
+        XCTAssertFalse(shutter.isEnabled, "no photo from a paused camera")
+        menu.buttons["‹ Back"].tap()
+        XCTAssertTrue(shutter.isEnabled, "Back resumes the camera")
+        menu.buttons["manageLooks"].tap()
+        menu.buttons["Done"].tap()
+        XCTAssertTrue(shutter.isEnabled, "and so does closing SET from the list")
+    }
+
     func testHidingALookCanBeUndone() {
         let menu = openLooks()
         defer { if menu.buttons["Show Muted"].exists { menu.buttons["Show Muted"].tap() } }
