@@ -27,6 +27,9 @@ struct LooksManager: View {
                     .presentationDragIndicator(.visible)
             }
         }
+        // Nothing here needs a live picture, so the camera rests to save battery.
+        .onAppear { cam.setCovered(by: .looks, isShown: true) }
+        .onDisappear { cam.setCovered(by: .looks, isShown: false) }
     }
 
     private var list: some View {

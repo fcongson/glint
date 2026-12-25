@@ -52,7 +52,7 @@ final class CameraController {
     private(set) var viewfinderLock: ViewfinderLock?
     /// Counts photos asked for, by the shutter button or a hardware one, for the screen's blink and the haptic.
     private(set) var shutterPresses = 0
-    @ObservationIgnored private var isReviewing = false
+    private(set) var covers = CameraCovers()  // the screens that have paused the camera
     /// Whether the screen is in the foreground. The system stops the camera of a backgrounded app by itself, but a
     /// Lock Screen extension isn't "backgrounded" that way and would keep the camera, so opening Glint afterwards
     /// said "Camera in use by another app". Leaving the screen lets go of the camera; coming back takes it again.
@@ -140,11 +140,11 @@ final class CameraController {
 
     /// The other copy of Glint (the app, or the Lock Screen camera) may have changed settings while this one was
     /// waiting in memory. Called when the screen becomes active: takes up what was saved since. Left alone
-    /// mid-recording and in review.
+    /// mid-recording and while the camera is covered.
     func reloadSavedSettings() {
-        guard isCameraReady, !isRecording, !isReviewing else {
+        guard isCameraReady, !isRecording, !covers.isCovered else {
             Log.settings.notice(
-                "[\(Log.copy, privacy: .public)] active: no reload (camera ready \(self.isCameraReady), recording \(self.isRecording), review \(self.isReviewing))"
+                "[\(Log.copy, privacy: .public)] active: no reload (camera ready \(self.isCameraReady), recording \(self.isRecording), covered \(self.covers.isCovered))"
             )
             return
         }
@@ -525,9 +525,9 @@ final class CameraController {
     }
 
     /// Gravity is read only while the level is on screen or VoiceOver is describing the picture, and never
-    /// behind the review screen.
+    /// while the camera is covered.
     private func updateLevelSensor() {
-        levelModel.setSensing((levelModel.isEnabled || narrator.isOn) && isCameraReady && !isReviewing)
+        levelModel.setSensing((levelModel.isEnabled || narrator.isOn) && isCameraReady && !covers.isCovered)
     }
 
     // MARK: Flash and light
@@ -588,13 +588,13 @@ final class CameraController {
 
     // MARK: Camera running
 
-    /// The review covers the camera, so the camera stops while it's open (unless recording) and restarts after.
-    func setReviewing(_ isReviewing: Bool) {
-        self.isReviewing = isReviewing
+    /// The camera stops while a screen covers it (unless recording) and restarts once none does.
+    func setCovered(by screen: CameraCovers.Screen, isShown: Bool) {
+        covers.set(screen, isShown: isShown)
         updateLevelSensor()
-        let running = !isReviewing && isInForeground
+        let running = !covers.isCovered && isInForeground
         if running { debugReadout.start("resume") }
-        locationProvider.setPaused(isReviewing)  // no photo can be taken from review
+        locationProvider.setPaused(covers.isCovered)  // no photo can be taken from behind a cover
         capture.enqueue { $0.setRunning(running) }
     }
 
@@ -602,7 +602,7 @@ final class CameraController {
         Log.lifecycle.notice("[\(Log.copy, privacy: .public)] foreground \(inForeground) (was \(self.isInForeground))")
         guard inForeground != isInForeground else { return }
         isInForeground = inForeground
-        let running = inForeground && !isReviewing
+        let running = inForeground && !covers.isCovered
         capture.enqueue { $0.setRunning(running) }
     }
 
@@ -663,9 +663,9 @@ final class CameraController {
     // MARK: Stills
 
     /// The capture button: the one on screen, a volume button or Camera Control. Takes a photo, or starts or
-    /// stops recording. Not from behind the review screen, where there's no viewfinder to shoot through.
+    /// stops recording. Not while the camera is covered, when there's no viewfinder to shoot through.
     func pressCaptureButton() {
-        guard !isCameraDenied, !isReviewing else { return }
+        guard !isCameraDenied, !covers.isCovered else { return }
         switch captureMode {
         case .photo: capturePhoto()
         case .video: toggleRecording()

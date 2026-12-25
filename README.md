@@ -49,7 +49,7 @@ A raw-first iPhone camera. It captures Bayer RAW (DNG) stills with no multi-fram
 - **Interruptions:** when the system takes the camera away, the viewfinder says why until it's back. A recording that stops by itself still saves what it has.
 - **VoiceOver:** Glint describes faces and the horizon, the AF | MF switch reads as a switch, and the focus rail, PK and ZEB are adjustable by swiping, as are the FILE, ASP and FLASH chips, which step through their settings. Each tool row chip says its name and value, and a dimmed one says why.
 - **Text size:** Glint's text grows with the system text size, up to the largest size before the accessibility sizes so the controls still fit around the picture. SET's notes, which wrap, grow all the way.
-- **Battery and memory:** the camera, location and motion updates stop behind the review screen; the microphone is attached only in VIDEO; review images are kept compressed.
+- **Battery and memory:** the camera, location and motion updates stop behind the review screen, the looks list and look import, where the capture button is dimmed; the microphone is attached only in VIDEO; review images are kept compressed.
 
 ## Project layout
 ```
