@@ -27,6 +27,16 @@ struct ManualExposureCaptureTests {
         let reader: Task<Void, Never>
     }
 
+    /// A running session set to ISO 64 at 1/125, stopped afterwards so it can't interrupt the next test's.
+    private func withRig(_ body: (CaptureSession, Shots) async throws -> Void) async throws {
+        let rig = try await rig()
+        defer {
+            rig.reader.cancel()
+            rig.session.enqueue { $0.setRunning(false) }
+        }
+        try await body(rig.session, rig.shots)
+    }
+
     private func rig() async throws -> Rig {
         let session = CaptureSession(viewfinder: nil)
         let shots = Shots()
@@ -59,28 +69,26 @@ struct ManualExposureCaptureTests {
 
     @Test(.enabled(if: onPhone, "needs a camera"))
     func aShotWhileSubjectFocusPausesKeepsTheDialledExposure() async throws {
-        let rig = try await rig()
-        let (session, shots) = (rig.session, rig.shots)
-        defer { rig.reader.cancel() }
-        let on = SubjectNeed(detecting: true, faceOutput: true)
-        await session.setAnalysis(histogram: false, rgb: false, viewfinder: nil, subjects: on)
-        try await Task.sleep(for: .seconds(2))
+        try await withRig { session, shots in
+            let on = SubjectNeed(detecting: true, faceOutput: true)
+            await session.setAnalysis(histogram: false, rgb: false, viewfinder: nil, subjects: on)
+            try await Task.sleep(for: .seconds(2))
 
-        let paused = SubjectNeed(detecting: false, faceOutput: true)  // what the shutter press asks for
-        let shot = try await shoot(session, shots) {
-            await session.setAnalysis(histogram: false, rgb: false, viewfinder: nil, subjects: paused)
+            let paused = SubjectNeed(detecting: false, faceOutput: true)  // what the shutter press asks for
+            let shot = try await shoot(session, shots) {
+                await session.setAnalysis(histogram: false, rgb: false, viewfinder: nil, subjects: paused)
+            }
+            #expect(shot.iso == 64)
+            #expect(shot.denominator == 125)
         }
-        #expect(shot.iso == 64)
-        #expect(shot.denominator == 125)
     }
 
     @Test(.enabled(if: onPhone, "needs a camera"))
     func aShotRightAfterTheCameraIsReconfiguredWaitsAndKeepsTheDialledExposure() async throws {
-        let rig = try await rig()
-        let (session, shots) = (rig.session, rig.shots)
-        defer { rig.reader.cancel() }
-        let shot = try await shoot(session, shots) { await session.setFaceDetection(true) }
-        #expect(shot.iso == 64)
-        #expect(shot.denominator == 125)
+        try await withRig { session, shots in
+            let shot = try await shoot(session, shots) { await session.setFaceDetection(true) }
+            #expect(shot.iso == 64)
+            #expect(shot.denominator == 125)
+        }
     }
 }
