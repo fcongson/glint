@@ -37,5 +37,6 @@ One type, one job. Lint caps sizes, but a file can stay under them and still tak
 - Don't add comments that restate what the code does. Put intent in names, types and tests; a comment is only for a constraint the code can't show (a measured cost, an OS quirk).
 - A value written in more than one place, a number, a colour, a type identifier or a key, is one named constant that every place reads: a colour matrix or threshold table too, and Metal's caller. Tests read the constant they check. The exception is a reference value from outside the code, such as a data sheet figure, which stays written out in the test as the independent check.
 - Behaviour is specified by tests in `GlintTests/`. Change behaviour, change the test in the same commit.
+- A suite that opens the camera is nested in `CameraTests`, so two never run at once.
 - Tests run on a phone as well as the simulator, so they can't read the Mac's files (`#filePath`). A test that can only run on one gives the reason: `.enabled(if: onPhone, "why")`.
 - The README feature list must change in the same commit as the behaviour it describes.
