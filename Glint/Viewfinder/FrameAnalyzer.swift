@@ -76,7 +76,7 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         self.renderer = renderer
         super.init()
         output.alwaysDiscardsLateVideoFrames = true
-        // Frame size is chosen in `set(_:)`: small for the histogram alone, full size for the GPU viewfinder.
+        // Frame size is chosen in `set(_:)`: full size only while magnifying or showing AF squares.
         output.automaticallyConfiguresOutputBufferDimensions = false
         output.deliversPreviewSizedOutputBuffers = true
         output.videoSettings = [  // luma for everything; the chroma plane only for the RGB histogram
@@ -107,7 +107,7 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
 
     var isMotionOn: Bool { wants.withLock { $0.motion } }
 
-    /// Screen-sized frames unless the GPU viewfinder needs full resolution (peaking, magnifying).
+    /// Screen-sized frames unless the GPU viewfinder needs full resolution (AF squares, magnifying).
     private static func previewSized(_ wants: Wants) -> Bool {
         wants.viewfinder?.needsFullResolution != true
     }
@@ -117,7 +117,7 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         output.deliversPreviewSizedOutputBuffers != Self.previewSized(new)
     }
 
-    /// The histogram is happy with roughly screen-sized frames, which cost much less memory traffic. Peaking takes
+    /// The histogram and peaking take roughly screen-sized frames, which cost much less memory traffic. Magnifying takes
     /// full-size ones and shrinks them itself by a whole factor (block averaging) on the GPU, so its filter sees a
     /// known, clean scale rather than whatever the preview scaler did. If that changes the frame size
     /// (`needsReconfiguration`), the caller wraps this in a session configuration.

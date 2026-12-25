@@ -45,4 +45,12 @@ struct MagnifierTests {
         #expect(Magnification.double.title(half) == "4:1")
         #expect(Magnification.double.spoken(half) == "4 times")
     }
+
+    @Test func magnifiedOutlinesKeepTheirWeightUntilATexelIsHeavyEnough() {
+        let heavy = ViewfinderRenderer.heavyTexel
+        #expect(ViewfinderRenderer.outlineReach(.bold, zoom: 1, screenPixelsPerTexel: 1) == PeakingLines.bold.reach)
+        #expect(ViewfinderRenderer.outlineReach(.bold, zoom: 2, screenPixelsPerTexel: 1) == PeakingLines.bold.reach)
+        #expect(ViewfinderRenderer.outlineReach(.bold, zoom: 4, screenPixelsPerTexel: heavy) == 0)
+        #expect(ViewfinderRenderer.outlineReach(.fine, zoom: 2, screenPixelsPerTexel: 1) == PeakingLines.fine.reach)
+    }
 }
