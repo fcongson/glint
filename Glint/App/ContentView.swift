@@ -38,7 +38,14 @@ struct ContentView: View {
                 "[\(Log.copy, privacy: .public)] scene phase \(String(describing: old), privacy: .public) -> \(String(describing: phase), privacy: .public)"
             )
             // Remembered between launches, like a camera's settings. Leaving the screen comes before any quit.
-            if phase != .active { cam.settingsSync.flush() } else { cam.reloadSavedSettings() }
+            if phase != .active {
+                cam.settingsSync.flush()
+            } else {
+                Task {
+                    await cam.settingsSync.receive()
+                    cam.reloadSavedSettings()
+                }
+            }
             #if !LOCKED_CAPTURE  // shots taken from the Lock Screen while the app was away
                 if phase == .active { Task { await cam.shotLibrary.showLatestSaved() } }
             #endif

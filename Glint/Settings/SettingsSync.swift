@@ -3,13 +3,15 @@ import Observation
 import os
 
 /// Keeps one copy of Glint's settings and the saved ones in step. The app and the Lock Screen camera are separate
-/// copies that save to the same group defaults, so each saves its own changes shortly after they're made, and
-/// takes up the other's when it comes back to the screen. What the settings are, and how they're put back, is the
+/// copies, so each saves its own changes shortly after they're made, hands them to the other (`SettingsHandoff`),
+/// and takes up the other's when it comes back to the screen. What the settings are, and how they're put back, is the
 /// owner's (`CameraController`); this decides when to save and whether there's anything to take up.
 @MainActor
 final class SettingsSync {
     /// How long after a change its save waits, so a slider drag is one save. Short in tests.
     var saveDelay = Duration.milliseconds(400)
+    /// Nil where the settings are a test's own, which the other copy has no business with.
+    var handoff: SettingsHandoff?
     private let defaults: UserDefaults
     private let current: @MainActor () -> SavedSettings
     private var saveTask: Task<Void, Never>?
@@ -19,6 +21,7 @@ final class SettingsSync {
     init(defaults: UserDefaults, current: @escaping @MainActor () -> SavedSettings) {
         self.defaults = defaults
         self.current = current
+        handoff = defaults === SharedDefaults.store ? .shared : nil
     }
 
     /// What was saved, to start from.
@@ -51,6 +54,7 @@ final class SettingsSync {
         guard hasUnsavedChanges else {
             Log.settings.notice(
                 "[\(Log.copy, privacy: .public)] leaving the screen: nothing changed here, nothing written")
+            handOff()  // for what's set outside these settings, and for a handoff that failed
             return
         }
         Log.settings.notice("[\(Log.copy, privacy: .public)] leaving the screen with a change not yet saved")
@@ -68,6 +72,16 @@ final class SettingsSync {
             "[\(Log.copy, privacy: .public)] active: taking up the other copy's settings: file \(String(describing: saved.fileType), privacy: .public), aspect \(String(describing: saved.aspect), privacy: .public)"
         )
         return saved
+    }
+
+    /// What the other copy handed over, brought in ahead of `otherCopysChanges`.
+    func receive() async {
+        await handoff?.pull()
+    }
+
+    private func handOff() {
+        guard let handoff else { return }
+        Task { await handoff.push() }
     }
 
     private func changed() {
@@ -94,5 +108,6 @@ final class SettingsSync {
             // taking up the other copy's save isn't a change to write back
             Log.settings.notice("[\(Log.copy, privacy: .public)] save skipped: what's saved is already this")
         }
+        handOff()
     }
 }

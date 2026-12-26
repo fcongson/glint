@@ -66,7 +66,7 @@ final class CameraController {
     /// What's in the tool row's four slots, in PHOTO and in VIDEO. Changed in SET, and saved with the other
     /// settings.
     let toolRow = ToolRowModel()
-    let looks = LooksModel(library: LookLibrary(store: .shared))
+    let looks = LooksModel(library: .onDisk())
     @ObservationIgnored private let analysisPause: AnalysisPause
     private(set) var systemPressure = SystemPressure.nominal
     private(set) var isCameraReady = false  // the preview is running; secondary controls fade in then

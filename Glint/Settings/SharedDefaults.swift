@@ -1,9 +1,8 @@
 import Foundation
 import os
 
-/// The defaults the app and the Lock Screen capture extension share. The two run as separate processes, each with
-/// its own `UserDefaults.standard`, so settings kept there would never reach the other; an app group's defaults are
-/// the same in both.
+/// Where Glint keeps its settings. In the app that's the app group's defaults. The system keeps the Lock Screen
+/// capture extension out of the group, so it uses its own, which `SettingsHandoff` fills from the app's.
 enum SharedDefaults {
     static let groupID = "group.com.frankcongson.glint"
 
@@ -11,11 +10,13 @@ enum SharedDefaults {
     static let migratedKeys = [SavedSettings.key, WhiteLevelStore.key, RailSide.key, DebugInfo.key]
 
     nonisolated(unsafe) static let store: UserDefaults = {
-        guard let shared = UserDefaults(suiteName: groupID) else { return .standard }
-        #if !LOCKED_CAPTURE  // only the app has older settings to bring across
+        #if LOCKED_CAPTURE
+            return .standard
+        #else
+            guard let shared = UserDefaults(suiteName: groupID) else { return .standard }
             migrate(from: .standard, to: shared)
+            return shared
         #endif
-        return shared
     }()
 
     /// Copies what `old` has for each migrated key into `shared`, unless `shared` already has its own: once the

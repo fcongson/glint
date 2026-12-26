@@ -126,7 +126,12 @@ struct LooksManager: View {
 
     private func status(_ look: Look, hidden: Bool, locked: Bool) -> String {
         if locked { return "Locked, still saved. Unlock to use." }
-        return hidden ? look.summary + ". Hidden." : look.summary
+        var text = look.summary
+        if library.catalog.lockScreenIDs.contains(look.id) {
+            let match = library.lockScreenDrift[look.id].map { ", " + LockScreenLooks.match(drift: $0) }
+            text += ". On Lock Screen" + (match ?? "")
+        }
+        return hidden ? text + ". Hidden." : text
     }
 
     private func row(_ look: Look, index: Int, count: Int) -> some View {
@@ -137,7 +142,7 @@ struct LooksManager: View {
                 Text(status(look, hidden: hidden, locked: locked))
                     .glintFont(size: 10, relativeTo: .caption2)
                     .foregroundStyle(Color.white.opacity(0.7))
-                    .lineLimit(2)
+                    .lineLimit(3)
             }
             .opacity(hidden || locked ? 0.6 : 1)
             Spacer(minLength: 4)
@@ -181,6 +186,7 @@ struct LooksManager: View {
                 newName = look.name
                 renaming = look
             }
+            lockScreenToggle(look)
             Picker(
                 InputSpace.heading,
                 selection: Binding(get: { look.inputSpace }, set: { library.setInputSpace(look, $0) })
@@ -195,6 +201,17 @@ struct LooksManager: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("More for \(look.name)")
+    }
+
+    /// Greyed out once three are chosen, saying so, so nothing is swapped out unasked.
+    private func lockScreenToggle(_ look: Look) -> some View {
+        let isOn = library.catalog.lockScreenIDs.contains(look.id)
+        let isFull = !isOn && !library.catalog.canAddToLockScreen
+        return Toggle(
+            isFull ? "Lock Screen (\(LookCatalog.maxOnLockScreen) already chosen)" : "Show on Lock Screen",
+            isOn: Binding(get: { isOn }, set: { library.setOnLockScreen(look, $0) })
+        )
+        .disabled(isFull)
     }
 }
 

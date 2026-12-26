@@ -5,13 +5,16 @@ import Foundation
 struct LookCatalog: Equatable, Sendable {
     static let maxImports = 20
     static let maxNameLength = 24
+    /// How many imported looks the Lock Screen camera can carry and still match them closely (`LockScreenLooks`).
+    static let maxOnLockScreen = 3
 
     private(set) var looks: [Look]
     private(set) var hiddenIDs: Set<String>
+    private(set) var lockScreenIDs: [String]
 
     /// `order` and `hidden` are what was saved: ids it doesn't know are ignored, and a look it doesn't mention goes
     /// after the ones it does, so a new built-in look turns up at the end and nothing is lost.
-    init(imported: [Look] = [], order: [String] = [], hidden: Set<String> = []) {
+    init(imported: [Look] = [], order: [String] = [], hidden: Set<String> = [], lockScreen: [String] = []) {
         var seen = Set<String>()
         let all = (Look.builtIn + imported.filter { $0.kind == .imported }).filter { seen.insert($0.id).inserted }
         let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
@@ -19,9 +22,14 @@ struct LookCatalog: Equatable, Sendable {
             .sorted { (rank[$0.element.id] ?? Int.max, $0.offset) < (rank[$1.element.id] ?? Int.max, $1.offset) }
             .map(\.element)
         hiddenIDs = hidden.subtracting([Look.neutral.id]).intersection(seen)
+        let importedIDs = Set(imported.map(\.id))
+        lockScreenIDs = Array(lockScreen.filter(importedIDs.contains).prefix(Self.maxOnLockScreen))
     }
 
     var imports: [Look] { looks.filter { $0.kind == .imported } }
+    /// The imports chosen for the Lock Screen, in the list's order.
+    var lockScreenLooks: [Look] { looks.filter { lockScreenIDs.contains($0.id) } }
+    var canAddToLockScreen: Bool { lockScreenIDs.count < Self.maxOnLockScreen }
     var canAddImport: Bool { imports.count < Self.maxImports }
     var order: [String] { looks.map(\.id) }
 
@@ -119,12 +127,23 @@ struct LookCatalog: Equatable, Sendable {
         if hidden { hiddenIDs.insert(id) } else { hiddenIDs.remove(id) }
     }
 
+    /// Puts an imported look on the Lock Screen or takes it off. A fourth is refused rather than swapped in.
+    mutating func setOnLockScreen(_ id: String, _ isOn: Bool) {
+        guard look(withID: id)?.kind == .imported else { return }
+        if !isOn {
+            lockScreenIDs.removeAll { $0 == id }
+        } else if !lockScreenIDs.contains(id), canAddToLockScreen {
+            lockScreenIDs.append(id)
+        }
+    }
+
     /// Removes an imported look. False for a built-in, which stays.
     @discardableResult
     mutating func delete(_ id: String) -> Bool {
         guard let old = look(withID: id), old.kind == .imported else { return false }
         looks.removeAll { $0.id == id }
         hiddenIDs.remove(id)
+        lockScreenIDs.removeAll { $0 == id }
         return true
     }
 }
