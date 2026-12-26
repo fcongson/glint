@@ -4,7 +4,8 @@ import XCTest
 /// Glint on a real phone: the sequence that went wrong by hand (use the Lock Screen camera, then open the app), and
 /// what a captured photo comes out as. Needs a phone on iOS 18 with no passcode (the tests can't type one), Glint's
 /// Lock Screen control already added to the Lock Screen, and access to Photos (the capture tests read the size of the
-/// photo they take, then delete it; it stays in Recently Deleted for 30 days).
+/// photo they take, then delete it; it stays in Recently Deleted for 30 days). Lay the phone flat: charging on its
+/// side it shows StandBy, which has no Lock Screen button to press.
 ///
 /// The Lock Screen steps drive Springboard, which Apple doesn't document, so they're best effort: if one can't find
 /// what it expects, the test says which step and stops instead of guessing.
@@ -19,7 +20,7 @@ final class LockScreenSequenceTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// The photo format readout in the top bar, e.g. "HEIC, Square".
+    /// The photo format readout in the top bar, e.g. "HEIC, Square, Neutral look".
     private var readout: String {
         (app.buttons["Photo format"].value as? String) ?? "(no readout)"
     }
@@ -64,7 +65,7 @@ final class LockScreenSequenceTests: XCTestCase {
             XCTFail(
                 "round \(n): Glint's control on the Lock Screen. Springboard shows:\n\(springboard.debugDescription)")
         }
-        control.tap()
+        control.press(forDuration: 1)  // a Lock Screen button ignores a tap
         sleep(6)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "round \(n): Lock Screen camera"
@@ -82,12 +83,13 @@ final class LockScreenSequenceTests: XCTestCase {
         openSettings()
         choose("HEIC")
         choose("Square")
-        XCTAssertEqual(readout, "HEIC, Square", "the settings applied in the app")
+        XCTAssertTrue(readout.hasPrefix("HEIC, Square"), "the settings applied in the app (readout: \(readout))")
         sleep(1)  // they're saved a moment after they change
 
         try lockScreenRound(1)
-        XCTAssertEqual(
-            readout, "HEIC, Square", "the app's settings survived the Lock Screen camera (readout: \(readout))")
+        XCTAssertTrue(
+            readout.hasPrefix("HEIC, Square"),
+            "the app's settings survived the Lock Screen camera (readout: \(readout))")
     }
 
     /// A single pass can't show a release that only sometimes happens, so go round a few times.
@@ -103,12 +105,12 @@ final class LockScreenSequenceTests: XCTestCase {
         openSettings()
         choose("HEIC")
         choose("16 by 9")
-        XCTAssertEqual(readout, "HEIC, 16 by 9")
+        XCTAssertTrue(readout.hasPrefix("HEIC, 16 by 9"), "readout: \(readout)")
         sleep(1)  // they're saved a moment after they change
         app.terminate()
 
         launchApp()
-        XCTAssertEqual(readout, "HEIC, 16 by 9", "the settings were gone after reopening")
+        XCTAssertTrue(readout.hasPrefix("HEIC, 16 by 9"), "the settings were gone after reopening (\(readout))")
     }
 
     func testRawIsUncroppedSoAspectIsGreyedOut() throws {
