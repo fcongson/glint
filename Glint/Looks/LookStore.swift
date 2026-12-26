@@ -12,6 +12,7 @@ private struct StoredLooks: Codable {
     var order: [String]
     var hidden: [String]
     var imports: [StoredLook]
+    var lockScreen: [String]?  // saved before looks could be chosen for the Lock Screen, there are none
 }
 
 private struct StoredTable: Codable {
@@ -22,16 +23,24 @@ private struct StoredTable: Codable {
 enum LookStoreError: Error { case invalidID }
 
 /// Keeps the imported looks in a folder: `looks.json` for what the catalog holds, and a file per imported table
-/// holding the numbers already parsed, so using a look is a read and not a parse. The app and the Lock Screen camera
-/// both read the app group's copy. Table files are only ever added or removed, never rewritten.
+/// holding the numbers already parsed, so using a look is a read and not a parse.
+/// Table files are only ever added or removed, never rewritten.
 struct LookStore: Sendable {
     static let version = 1
 
     let directory: URL
 
-    static let shared: LookStore? = FileManager.default
-        .containerURL(forSecurityApplicationGroupIdentifier: SharedDefaults.groupID)
-        .map { LookStore(directory: $0.appendingPathComponent("Looks", isDirectory: true)) }
+    /// The app's looks are in the app group. The Lock Screen camera has its own, unpacked from what the app handed
+    /// over (`LockScreenLooks`).
+    static let shared: LookStore? = {
+        #if LOCKED_CAPTURE
+            let parent: URL? = FileManager.default.temporaryDirectory
+        #else
+            let parent = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: SharedDefaults.groupID)
+        #endif
+        return parent.map { LookStore(directory: $0.appendingPathComponent("Looks", isDirectory: true)) }
+    }()
 
     private var manifestURL: URL { directory.appendingPathComponent("looks.json") }
     private func tableURL(_ id: String) -> URL { directory.appendingPathComponent(id + ".looktable") }
@@ -58,13 +67,15 @@ struct LookStore: Sendable {
             }
             return .imported(id: record.id, name: LookCatalog.cleanName(record.name), inputSpace: record.inputSpace)
         }
-        return LookCatalog(imported: imports, order: stored.order, hidden: Set(stored.hidden))
+        return LookCatalog(
+            imported: imports, order: stored.order, hidden: Set(stored.hidden), lockScreen: stored.lockScreen ?? [])
     }
 
     func save(_ catalog: LookCatalog) throws {
         let stored = StoredLooks(
             version: Self.version, order: catalog.order, hidden: catalog.hiddenIDs.sorted(),
-            imports: catalog.imports.map { StoredLook(id: $0.id, name: $0.name, inputSpace: $0.inputSpace) })
+            imports: catalog.imports.map { StoredLook(id: $0.id, name: $0.name, inputSpace: $0.inputSpace) },
+            lockScreen: catalog.lockScreenIDs)
         try createDirectory()
         try JSONEncoder().encode(stored).write(to: manifestURL, options: Self.writing)
     }

@@ -15,7 +15,7 @@ enum LookBaker {
     }
 
     private static func bake(_ table: LookTable) -> LookTable {
-        let lookup = Lookup(table)
+        let lookup = LookLookup(table)
         let intoLog = Gamut.displayP3.matrix(to: .fGamut)
         let outOfRec709 = Gamut.rec709.matrix(to: .displayP3)
         let last = Double(size - 1)
@@ -43,7 +43,7 @@ enum LookBaker {
 
 /// Reads a table at any colour, the way Core Image would: a cube is interpolated between its eight nearest entries,
 /// a curve between its two, with the input scaled over the table's domain first.
-private struct Lookup {
+struct LookLookup {
     let table: LookTable
     let values: [Float]
 

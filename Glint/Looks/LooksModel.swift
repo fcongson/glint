@@ -37,9 +37,10 @@ final class LooksModel {
         if preferredID == look.id { preferredID = Look.neutral.id }
     }
 
-    /// Settings saved before looks existed have no look and keep the plain develop they were made with; so does one
-    /// naming a look that is no longer here.
+    /// Settings saved before looks existed have no look and keep the plain develop they were made with. A look that
+    /// isn't here is kept, showing as Neutral: the Lock Screen camera has only some of the app's, and mustn't hand
+    /// Neutral back as the choice.
     func restore(_ saved: SavedSettings) {
-        preferredID = library.look(withID: saved.look)?.id ?? Look.neutral.id
+        preferredID = saved.look ?? Look.neutral.id
     }
 }
