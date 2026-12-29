@@ -4,7 +4,7 @@ import Foundation
 import Metal
 import QuartzCore
 
-/// Draws the viewfinder while it shows the photo's exposure (`DevelopMatch`), or focus peaking, AF squares, zebras or
+/// Draws the viewfinder while it shows the photo's exposure (`DevelopMatch`) and look (`ViewfinderLook`), or focus peaking, AF squares, zebras or
 /// the focus magnifier is on: each camera frame with its own exposure and outlines, magnified from the full-resolution
 /// frame, on the GPU.
 ///
@@ -46,6 +46,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private let device: any MTLDevice
     private let commandQueue: any MTLCommandQueue
     private let framePlanes: FramePlanes
+    let look: ViewfinderLook
     private let downscalePipeline: any MTLComputePipelineState
     private let blurPipeline: any MTLComputePipelineState
     private let responsePipeline: any MTLComputePipelineState
@@ -115,6 +116,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         self.device = device
         commandQueue = queue
         framePlanes = planes
+        look = try ViewfinderLook(device: device)
         downscalePipeline = try device.makeComputePipelineState(function: try function("peakingDownscale"))
         blurPipeline = try device.makeComputePipelineState(function: try function("peakingBlur"))
         responsePipeline = try device.makeComputePipelineState(function: try function("peakingResponse"))
@@ -290,6 +292,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
             encoder.setFragmentBytes(inFocus, length: inFocus.count * MemoryLayout<Float>.stride, index: 1)
             encoder.setFragmentBytes(
                 DevelopMatch.curve, length: DevelopMatch.curve.count * MemoryLayout<Float>.stride, index: 2)
+            look.bind(to: encoder)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }

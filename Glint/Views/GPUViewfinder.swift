@@ -5,6 +5,7 @@ import UIKit
 /// touches (taps go through to the preview, which turns them into focus points) and VoiceOver skips it.
 struct GPUViewfinder: UIViewRepresentable {
     let renderer: ViewfinderRenderer
+    let look: Look?
 
     final class MetalView: UIView {
         override class var layerClass: AnyClass { CAMetalLayer.self }
@@ -42,7 +43,7 @@ struct GPUViewfinder: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: MetalView, context: Context) {}
+    func updateUIView(_ view: MetalView, context: Context) { renderer.look.set(look) }
 
     static func dismantleUIView(_ view: MetalView, coordinator: ()) {
         view.renderer?.detach(view.metalLayer)
