@@ -26,10 +26,21 @@ enum SystemPressure: Int, Comparable, Sendable {
     /// Fair and up: peaking analyses every other frame (drawing the others with the last outlines).
     var peakingInterval: Int { self >= .fair ? 2 : 1 }
 
-    /// Serious and up: peaking and zebras go off, so the viewfinder goes back to the system preview (the GPU
-    /// viewfinder still draws while magnifying, which only lasts while the focus rail is touched). The histogram
-    /// stays: it's a small CPU job on preview-sized frames, a few times a second.
+    /// Serious and up: peaking, zebras and the analysis of movement and people go off. The histogram stays: it's a
+    /// small CPU job on preview-sized frames, a few times a second.
     var pausesViewfinderAids: Bool { self >= .serious }
+
+    /// Critical and up: the photo preview goes too, and with it the look. It stays until then because without it the
+    /// viewfinder no longer shows what the photo will look like, and drawing a preview-sized frame is much less work
+    /// than analysing one.
+    var pausesPhotoPreview: Bool { self >= .critical }
+
+    /// The viewfinder aids that are off at this level.
+    var pausedAids: ViewfinderAids {
+        let heavy = pausesViewfinderAids
+        return ViewfinderAids(
+            peaking: heavy, focusAreas: heavy, zebras: heavy, subjects: heavy, photoPreview: pausesPhotoPreview)
+    }
 
     /// Critical and up: the preview drops to `PreviewFrameRate.reduced` in PHOTO. Never in VIDEO, where the frame
     /// rate is the recording's.
