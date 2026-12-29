@@ -20,6 +20,11 @@ final class FakeCameraDevice: CameraDevice {
     var minExposureTargetBias: Float = -8
     var maxExposureTargetBias: Float = 8
     var exposureTargetBias: Float = 0
+    /// The compensation the camera exposes by. As on a phone, one set outside an auto mode is only reported.
+    private(set) var usedBias: Float = 0
+    /// The last compensation set, which a phone takes a moment to report.
+    private(set) var lastSetBias: Float?
+    var isBiasReportedLate = false
     var minISO: Float = 50
     var maxISO: Float = 3200
     var minExposureDuration = CMTime(value: 1, timescale: 8000)
@@ -51,7 +56,9 @@ final class FakeCameraDevice: CameraDevice {
     }
 
     func setExposureTargetBias(_ bias: Float, completionHandler handler: (@Sendable (CMTime) -> Void)?) {
-        exposureTargetBias = bias
+        lastSetBias = bias
+        if !isBiasReportedLate { exposureTargetBias = bias }
+        if exposureMode == .continuousAutoExposure || exposureMode == .autoExpose { usedBias = bias }
     }
 
     func setExposureModeCustom(
