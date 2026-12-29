@@ -16,7 +16,7 @@ enum PreviewStyle: String, CaseIterable, Sendable, Codable {
 
     var spoken: String {
         switch self {
-        case .photo: "As the photo will be exposed"
+        case .photo: "As the photo will look"
         case .camera: "The camera's own preview"
         }
     }

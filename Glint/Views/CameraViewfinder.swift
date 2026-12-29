@@ -29,7 +29,7 @@ struct CameraViewfinder: View {
             // preview, so outlines can't lag the picture and magnifying uses the full-resolution frame.
             // Touches go through to the preview.
             if cam.isViewfinderDrawn, let renderer = cam.viewfinderRenderer {
-                GPUViewfinder(renderer: renderer)
+                GPUViewfinder(renderer: renderer, look: cam.shownLook)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

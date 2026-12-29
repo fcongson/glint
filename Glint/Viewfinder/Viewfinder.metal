@@ -277,7 +277,9 @@ fragment float4 viewfinderFragment(ViewfinderVertex in [[stage_in]],
                                    texture2d<float> mask [[texture(2)]],
                                    constant ViewfinderUniforms &u [[buffer(0)]],
                                    constant float *inFocus [[buffer(1)]],
-                                   constant float *developCurve [[buffer(2)]]) {
+                                   constant float *developCurve [[buffer(2)]],
+                                   texture3d<float> look [[texture(3)]],
+                                   constant float &lookSize [[buffer(3)]]) {
     constexpr sampler linear(filter::linear, address::clamp_to_edge);
     float2 p = (in.view - 0.5) / u.scale + 0.5;
     if (any(p < 0) || any(p > 1)) return float4(0, 0, 0, 1);
@@ -303,7 +305,11 @@ fragment float4 viewfinderFragment(ViewfinderVertex in [[stage_in]],
         }
     }
     rgb = saturate(rgb);
-    if (u.develop.w > 0) rgb = developed(rgb, y, u.develop, developCurve);
+    if (u.develop.w > 0) {
+        rgb = developed(rgb, y, u.develop, developCurve);
+        // Points sit at texel centres; a size of 0 is no look.
+        if (lookSize > 0) rgb = saturate(look.sample(linear, (rgb * (lookSize - 1) + 0.5) / lookSize).rgb);
+    }
     // Zebras: diagonal black and white stripes, fixed to the screen, over what's at or above the level.
     if (u.zebra.z > 0 && y >= u.zebra.x) {
         float phase = fract((in.position.x + in.position.y) / u.zebra.y);

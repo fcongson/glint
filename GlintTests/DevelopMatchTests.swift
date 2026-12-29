@@ -1,7 +1,6 @@
 import CoreGraphics
 import CoreVideo
 import Foundation
-import Metal
 import Testing
 import simd
 
@@ -72,46 +71,8 @@ struct DevelopMatchTests {
 
     // MARK: Shader
 
-    /// Draws one colour through the viewfinder's own shader and reads it back, 0…1.
     private func drawn(luma: Float, cb: Float = 0.5, cr: Float = 0.5, gain: Float?) throws -> SIMD3<Float> {
-        let device = try #require(MTLCreateSystemDefaultDevice())
-        let library = try device.makeDefaultLibrary(bundle: Bundle(for: ViewfinderRenderer.self))
-        let pipeline = MTLRenderPipelineDescriptor()
-        pipeline.vertexFunction = library.makeFunction(name: "viewfinderVertex")
-        pipeline.fragmentFunction = library.makeFunction(name: "viewfinderFragment")
-        pipeline.colorAttachments[0].pixelFormat = .rgba32Float
-        func texture(_ format: MTLPixelFormat, _ usage: MTLTextureUsage, _ values: [Float]) throws -> any MTLTexture {
-            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: 1, height: 1, mipmapped: false)
-            d.usage = usage
-            d.storageMode = .shared
-            let made = try #require(device.makeTexture(descriptor: d))
-            made.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: values, bytesPerRow: 16)
-            return made
-        }
-        let out = try texture(.rgba32Float, .renderTarget, [0, 0, 0, 0])
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = out
-        pass.colorAttachments[0].storeAction = .store
-        let commands = try #require(device.makeCommandQueue()?.makeCommandBuffer())
-        let encoder = try #require(commands.makeRenderCommandEncoder(descriptor: pass))
-        let m = YCbCrMatrix.rec709
-        var uniforms = ViewfinderUniforms(
-            scale: SIMD2(1, 1), matrix: SIMD4(m.crToRed, -m.cbToGreen, -m.crToGreen, m.cbToBlue),
-            develop: ViewfinderUniforms.develop(gain: gain))
-        encoder.setRenderPipelineState(try device.makeRenderPipelineState(descriptor: pipeline))
-        encoder.setFragmentTexture(try texture(.r32Float, .shaderRead, [luma]), index: 0)
-        encoder.setFragmentTexture(try texture(.rg32Float, .shaderRead, [cb, cr]), index: 1)
-        encoder.setFragmentTexture(try texture(.r32Float, .shaderRead, [0]), index: 2)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<ViewfinderUniforms>.stride, index: 0)
-        encoder.setFragmentBytes([Float(0)], length: 4, index: 1)
-        encoder.setFragmentBytes(DevelopMatch.curve, length: DevelopMatch.curve.count * 4, index: 2)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
-        commands.commit()
-        commands.waitUntilCompleted()
-        var pixel = SIMD4<Float>.zero
-        out.getBytes(&pixel, bytesPerRow: 16, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
-        return SIMD3(pixel.x, pixel.y, pixel.z)
+        try ViewfinderShader().pixel(luma: luma, cb: cb, cr: cr, gain: gain)
     }
 
     private func linear(_ code: SIMD3<Float>) -> SIMD3<Float> {
