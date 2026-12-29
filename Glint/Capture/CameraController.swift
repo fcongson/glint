@@ -420,6 +420,7 @@ final class CameraController {
     func setCaptureMode(_ mode: CaptureMode) {
         guard mode != captureMode, !isRecording else { return }
         captureMode = mode
+        sendAnalysis()  // the photo's exposure is shown only in PHOTO
         modeGeneration += 1
         debugReadout.start("mode")
         let format = videoFormat
@@ -571,8 +572,7 @@ final class CameraController {
     /// The preview analysis runs only for what's on screen: the histogram, and peaking while it's shown.
     private func sendAnalysis() {
         let histogram = aids.isHistogramEnabled, rgb = aids.histogramStyle == .rgb
-        let viewfinder = aids.viewfinderSettings(isAutofocus: isAutofocus)
-        let subjects = aids.subjectFocusNeed(isAutofocus: isAutofocus)
+        let viewfinder = viewfinderSettings, subjects = aids.subjectFocusNeed(isAutofocus: isAutofocus)
         capture.enqueue { $0.setAnalysis(histogram: histogram, rgb: rgb, viewfinder: viewfinder, subjects: subjects) }
     }
 

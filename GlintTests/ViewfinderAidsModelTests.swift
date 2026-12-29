@@ -10,6 +10,7 @@ import Testing
 struct ViewfinderAidsModelTests {
     private func model(gpu: Bool = true) -> (ViewfinderAidsModel, Counter) {
         let aids = ViewfinderAidsModel(isGPUAvailable: gpu)
+        aids.setPreviewStyle(.camera)  // PhotoPreviewTests cover the photo's exposure; these are about the aids
         let changes = Counter()
         aids.analysisChanged = { changes.calls += 1 }
         return (aids, changes)
@@ -20,8 +21,8 @@ struct ViewfinderAidsModelTests {
     @Test func peakingIsOnByDefaultButOnlyShownWhileFocusingByHand() {
         let (aids, _) = model()
         #expect(aids.peakingShow == .inMF)
-        #expect(aids.viewfinderSettings(isAutofocus: true) == nil)
-        #expect(aids.viewfinderSettings(isAutofocus: false)?.outlines == true)
+        #expect(aids.viewfinderSettings(isAutofocus: true, mode: .photo) == nil)
+        #expect(aids.viewfinderSettings(isAutofocus: false, mode: .photo)?.outlines == true)
     }
 
     @Test func eachShowOptionDecidesWhenPeakingIsShown() {
@@ -34,8 +35,8 @@ struct ViewfinderAidsModelTests {
             aids.setPeakingShow(show)
             #expect(aids.isPeakingShown(isAutofocus: true) == inAutofocus)
             #expect(aids.isPeakingShown(isAutofocus: false) == inManual)
-            #expect((aids.viewfinderSettings(isAutofocus: true)?.outlines ?? false) == inAutofocus)
-            #expect((aids.viewfinderSettings(isAutofocus: false)?.outlines ?? false) == inManual)
+            #expect((aids.viewfinderSettings(isAutofocus: true, mode: .photo)?.outlines ?? false) == inAutofocus)
+            #expect((aids.viewfinderSettings(isAutofocus: false, mode: .photo)?.outlines ?? false) == inManual)
         }
         #expect(changes.calls == 3)  // each step is a change: off, back to In MF, always
     }
@@ -86,9 +87,9 @@ struct ViewfinderAidsModelTests {
         aids.setPeakingShow(.off)
         aids.setFocusAreasEnabled(true)
         #expect(changes.calls == 2)
-        #expect(aids.viewfinderSettings(isAutofocus: true)?.focusAreas == true)
-        #expect(aids.viewfinderSettings(isAutofocus: true)?.needsFullResolution == true)
-        #expect(aids.viewfinderSettings(isAutofocus: false) == nil)
+        #expect(aids.viewfinderSettings(isAutofocus: true, mode: .photo)?.focusAreas == true)
+        #expect(aids.viewfinderSettings(isAutofocus: true, mode: .photo)?.needsFullResolution == true)
+        #expect(aids.viewfinderSettings(isAutofocus: false, mode: .photo) == nil)
     }
 
     @Test func heatPausesAFSquaresWithPeaking() {
@@ -106,7 +107,7 @@ struct ViewfinderAidsModelTests {
         aids.setFocusAreasEnabled(true)
         #expect(aids.lowPowerModeChanged(true) != nil)
         #expect(!aids.isFocusAreasEnabled)
-        #expect(aids.viewfinderSettings(isAutofocus: true) == nil)
+        #expect(aids.viewfinderSettings(isAutofocus: true, mode: .photo) == nil)
         _ = aids.lowPowerModeChanged(false)
         #expect(aids.isFocusAreasEnabled)
     }
@@ -146,14 +147,14 @@ struct ViewfinderAidsModelTests {
         #expect(changes.calls == 0)
         aids.setZebraEnabled(true)
         #expect(changes.calls == 1)
-        #expect(aids.viewfinderSettings(isAutofocus: true)?.zebras == aids.zebraLevel)
+        #expect(aids.viewfinderSettings(isAutofocus: true, mode: .photo)?.zebras == aids.zebraLevel)
     }
 
     @Test func holdingTheRailMagnifiesOnlyWhileMAGIsOn() {
         let (aids, _) = model()
         aids.focusRailTouched(true)
         #expect(aids.isMagnifying)
-        #expect(aids.viewfinderSettings(isAutofocus: true)?.magnifier != nil)
+        #expect(aids.viewfinderSettings(isAutofocus: true, mode: .photo)?.magnifier != nil)
         aids.setMagnifierEnabled(false)
         #expect(!aids.isMagnifying)
     }
@@ -195,7 +196,11 @@ struct ViewfinderAidsModelTests {
 @MainActor
 @Suite("Subject autofocus aid")
 struct SubjectFocusAidTests {
-    private func aids() -> ViewfinderAidsModel { ViewfinderAidsModel(isGPUAvailable: true) }
+    private func aids() -> ViewfinderAidsModel {
+        let aids = ViewfinderAidsModel(isGPUAvailable: true)
+        aids.setPreviewStyle(.camera)  // its pauses have messages of their own: PhotoPreviewTests
+        return aids
+    }
 
     @Test func itIsOnByDefaultAndWantedInContinuousAutofocus() {
         let a = aids()

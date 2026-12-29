@@ -2,9 +2,10 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// The viewfinder aids' settings: the histogram, focus peaking, AF squares, zebras and the focus magnifier, and which of them
-/// Low Power Mode and heat have switched off for now. Each change that alters the preview analysis calls
-/// `analysisChanged`; `CameraController` sends the analysis to the camera, since peaking also depends on focus.
+/// The viewfinder aids' settings: the photo's exposure, the histogram, focus peaking, AF squares, zebras and the
+/// focus magnifier, and which of them Low Power Mode and heat have switched off for now. Each change that alters the
+/// preview analysis calls `analysisChanged`; `CameraController` sends the analysis to the camera, since peaking also
+/// depends on focus.
 @MainActor
 @Observable
 final class ViewfinderAidsModel {
@@ -28,6 +29,10 @@ final class ViewfinderAidsModel {
     private(set) var isSubjectFocusEnabled = true
     let subjects = SubjectFocusModel()
     @ObservationIgnored private var isAnalysisPaused = false
+    /// PREVIEW in SET: in PHOTO, whether the viewfinder is as bright as the photo will be (see `DevelopMatch`).
+    private(set) var previewStyle: PreviewStyle
+    /// Low Power Mode or heat has the camera's own preview showing for now; `previewStyle` keeps the choice.
+    private(set) var isPhotoPreviewPaused = false
 
     // Focus magnifier (see Magnifier.swift). The point is where the viewfinder punches in: in manual focus a tap
     // moves it, in autofocus it follows the tapped focus point.
@@ -47,26 +52,31 @@ final class ViewfinderAidsModel {
     init(isGPUAvailable: Bool) {
         self.isGPUAvailable = isGPUAvailable
         peakingShow = isGPUAvailable ? .inMF : .off
+        previewStyle = isGPUAvailable ? .photo : .camera
     }
 
     var isMagnifierAvailable: Bool { isGPUAvailable }
     var isMagnifying: Bool { isMagnifierAvailable && isMagnifierEnabled && isRailHeld }
     var isZebraShown: Bool { isZebraEnabled && isGPUAvailable }
 
+    /// What the viewfinder is showing now, for SET.
+    var shownPreviewStyle: PreviewStyle { isPhotoPreviewPaused ? .camera : previewStyle }
+
     var isPeakingOn: Bool { peakingShow != .off && !isPeakingPaused }
     func isPeakingShown(isAutofocus: Bool) -> Bool { isPeakingOn && peakingShow.isShown(isAutofocus: isAutofocus) }
     func areFocusAreasShown(isAutofocus: Bool) -> Bool { isFocusAreasEnabled && isAutofocus }
 
     /// What the GPU viewfinder draws, or nil when it draws nothing and the plain preview shows.
-    func viewfinderSettings(isAutofocus: Bool) -> ViewfinderSettings? {
+    func viewfinderSettings(isAutofocus: Bool, mode: CaptureMode) -> ViewfinderSettings? {
         let outlines = isPeakingShown(isAutofocus: isAutofocus)
         let focusAreas = areFocusAreasShown(isAutofocus: isAutofocus)
-        guard outlines || focusAreas || isMagnifying || isZebraShown else { return nil }
+        let photoExposure = mode == .photo && shownPreviewStyle == .photo  // a recording is what the preview shows
+        guard outlines || focusAreas || isMagnifying || isZebraShown || photoExposure else { return nil }
         return ViewfinderSettings(
             outlines: outlines, focusAreas: focusAreas, sensitivity: peakingSensitivity, appearance: peakingAppearance,
             mode: peakingMode,
             magnifier: isMagnifying ? Magnifier(center: magnifyPoint, magnification: magnification) : nil,
-            zebras: isZebraShown ? zebraLevel : nil)
+            zebras: isZebraShown ? zebraLevel : nil, showsPhotoExposure: photoExposure)
     }
 
     /// Writes these aids' choices into `saved`, the other way round from `restore`.
@@ -82,6 +92,7 @@ final class ViewfinderAidsModel {
         saved.zebraLevel = zebraLevel
         saved.isMagnifierEnabled = isMagnifierEnabled
         saved.isSubjectFocusEnabled = isSubjectFocusEnabled
+        saved.previewStyle = previewStyle
     }
 
     /// Puts saved values in place, without calling `analysisChanged`: the caller sends the analysis once after.
@@ -97,6 +108,18 @@ final class ViewfinderAidsModel {
         zebraLevel = saved.zebraLevel ?? zebraLevel
         isMagnifierEnabled = saved.isMagnifierEnabled ?? isMagnifierEnabled
         isSubjectFocusEnabled = saved.isSubjectFocusEnabled ?? isSubjectFocusEnabled
+        previewStyle = isGPUAvailable ? (saved.previewStyle ?? previewStyle) : .camera
+    }
+
+    // MARK: Preview
+
+    /// SET's PREVIEW row. Choosing one while it's paused ends the pause, and the choice is the user's again.
+    func setPreviewStyle(_ style: PreviewStyle) {
+        guard style != shownPreviewStyle, style == .camera || isGPUAvailable else { return }
+        previewStyle = style
+        isPhotoPreviewPaused = false
+        pauses.userChose(.photoPreview)
+        analysisChanged()
     }
 
     // MARK: Histogram
@@ -256,7 +279,9 @@ final class ViewfinderAidsModel {
         if isOn {
             let paused = pauses.lowPowerBegan(enabled: enabled)
             switchAids(paused, on: false)
-            return paused.anyShown ? "Low Power Mode: histogram, peaking and zebras off" : nil
+            return Self.message(
+                paused, aids: "Low Power Mode: histogram, peaking and zebras off",
+                preview: "Low Power Mode: camera's preview, aids off")
         }
         let back = pauses.lowPowerEnded()
         if back.any { switchAids(back, on: true) }
@@ -270,20 +295,31 @@ final class ViewfinderAidsModel {
         if level.pausesViewfinderAids, !old.pausesViewfinderAids {
             let paused = pauses.pressureBegan(enabled: enabled)
             switchAids(paused, on: false)
-            return paused.anyShown ? "iPhone is hot: peaking and zebras off for now" : nil
+            return Self.message(
+                paused, aids: "iPhone is hot: peaking and zebras off for now",
+                preview: "iPhone is hot: camera's preview, aids off for now")
         }
         if !level.pausesViewfinderAids, old.pausesViewfinderAids {
             let back = pauses.pressureEased(lowPowerModeIsOn: lowPowerModeIsOn)
             switchAids(back, on: true)
-            return back.anyShown ? "Cooler again: peaking and zebras back on" : nil
+            return Self.message(
+                back, aids: "Cooler again: peaking and zebras back on",
+                preview: "Cooler again: photo's exposure and aids back on")
         }
         return nil
+    }
+
+    /// What to say about a pause: the picture itself changing comes first, then the aids.
+    private static func message(_ changed: ViewfinderAids, aids: String, preview: String) -> String? {
+        if changed.photoPreview { return preview }
+        return changed.anyShown ? aids : nil
     }
 
     private var enabled: ViewfinderAids {
         ViewfinderAids(
             histogram: isHistogramEnabled, peaking: isPeakingOn, focusAreas: isFocusAreasEnabled,
-            zebras: isZebraEnabled, subjects: isSubjectFocusEnabled)
+            zebras: isZebraEnabled, subjects: isSubjectFocusEnabled,
+            photoPreview: shownPreviewStyle == .photo)
     }
 
     /// Switches these aids on or off on Glint's own account (the user's switches are the `set…Enabled` methods).
@@ -296,6 +332,7 @@ final class ViewfinderAidsModel {
         if aids.focusAreas { isFocusAreasEnabled = on }
         if aids.zebras { isZebraEnabled = on }
         if aids.subjects { isSubjectFocusEnabled = on }
+        if aids.photoPreview { isPhotoPreviewPaused = !on }
         guard aids.any else { return }
         analysisChanged()
     }

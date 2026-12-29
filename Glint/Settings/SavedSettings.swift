@@ -36,6 +36,7 @@ struct SavedSettings: Codable, Equatable {
     var toolRow: ToolRowLayout?
     var minShutter: MinShutterSetting?
     var isSubjectFocusEnabled: Bool?
+    var previewStyle: PreviewStyle?
     var look: String?  // a `Look` id; saved without one, it's Neutral
 
     /// When peaking is shown: the saved choice, or what an older save's on or off meant (on was In MF).

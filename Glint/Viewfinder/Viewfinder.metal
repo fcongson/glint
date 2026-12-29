@@ -1,7 +1,7 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// The viewfinder while focus peaking or the focus magnifier is on: each camera frame is drawn with its own
+// The viewfinder as Glint draws it: each camera frame with the photo's exposure (PREVIEW in SET) and its own
 // peaking outlines, so they can't lag behind the picture, and magnified from the full-resolution frame. See
 // ViewfinderRenderer.swift for the steps and why.
 
@@ -227,7 +227,26 @@ struct ViewfinderUniforms {
     float4 zebra;    // x: luma threshold (0…1); y: stripe period in drawable pixels; z: 1 to draw zebras
     float4 areas;    // AF squares. xy: one cell's size in frame coordinates; z, w: cells across and down (0: none)
     float4 areaColor;  // rgb; w: half the squares' line width, as a fraction of a cell
+    float4 develop;  // rgb: each linear primary's share of brightness; w: what to scale the develop curve by (0: draw
+                     // the frame as delivered)
 };
+
+static float3 displayDecode(float3 code) {
+    return select(pow((code + 0.055) / 1.055, 2.4), code / 12.92, code <= 0.04045);
+}
+
+static float3 displayEncode(float3 linear) {
+    return select(1.055 * pow(linear, 1 / 2.4) - 0.055, linear * 12.92, linear <= 0.0031308);
+}
+
+// The colour as the photo will have it: its brightness from the develop curve (see DevelopMatch), its hue kept.
+static float3 developed(float3 rgb, float luma, float4 develop, constant float *curve) {
+    float at = saturate(luma) * 255;
+    uint below = min(uint(at), 254u);
+    float brightness = mix(curve[below], curve[below + 1], at - below) * develop.w;
+    float3 linear = displayDecode(rgb);
+    return displayEncode(saturate(linear * brightness / max(dot(linear, develop.rgb), 1e-4)));
+}
 
 // A square outline inside each AF cell that's in focus.
 static bool onFocusSquare(float2 uv, float4 areas, float halfLine, constant float *inFocus) {
@@ -257,7 +276,8 @@ fragment float4 viewfinderFragment(ViewfinderVertex in [[stage_in]],
                                    texture2d<float> chroma [[texture(1)]],
                                    texture2d<float> mask [[texture(2)]],
                                    constant ViewfinderUniforms &u [[buffer(0)]],
-                                   constant float *inFocus [[buffer(1)]]) {
+                                   constant float *inFocus [[buffer(1)]],
+                                   constant float *developCurve [[buffer(2)]]) {
     constexpr sampler linear(filter::linear, address::clamp_to_edge);
     float2 p = (in.view - 0.5) / u.scale + 0.5;
     if (any(p < 0) || any(p > 1)) return float4(0, 0, 0, 1);
@@ -283,6 +303,7 @@ fragment float4 viewfinderFragment(ViewfinderVertex in [[stage_in]],
         }
     }
     rgb = saturate(rgb);
+    if (u.develop.w > 0) rgb = developed(rgb, y, u.develop, developCurve);
     // Zebras: diagonal black and white stripes, fixed to the screen, over what's at or above the level.
     if (u.zebra.z > 0 && y >= u.zebra.x) {
         float phase = fract((in.position.x + in.position.y) / u.zebra.y);

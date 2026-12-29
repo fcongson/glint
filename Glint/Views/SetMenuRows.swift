@@ -155,6 +155,12 @@ extension SetMenu {
     @ViewBuilder
     func displayRow(_ tile: Tile) -> some View {
         switch tile {
+        case .preview:
+            // Drawn by the GPU viewfinder, so only the camera's without it.
+            SettingRow(
+                tile: tile, options: PreviewStyle.allCases.map { (title: $0.title, value: $0) },
+                selection: cam.aids.shownPreviewStyle, onSelect: { cam.aids.setPreviewStyle($0) },
+                spoken: { $0.spoken }, isAvailable: { $0 == .camera || cam.aids.isGPUAvailable })
         case .histogram:
             SettingRow(
                 tile: tile, options: HistogramStyle.allCases.map { (title: $0.title, value: $0) },
