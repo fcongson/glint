@@ -30,13 +30,19 @@ enum DeviceControl {
             return nil
         }
         let auto = exposure.auto
-        applyBias(d, auto.usesCompensation ? exposure.bias : 0)
+        // The camera uses compensation only when it's set in an auto mode: set in custom mode, it moves the meter
+        // alone. Carried from auto into custom it counts twice, so it's cleared first; either way it's set after.
         if auto.isProgram {
             if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
-        } else if d.isExposureModeSupported(.custom) {  // setExposureModeCustom raises if unsupported
-            // The setting on auto starts from where the camera has it now; the meter corrects it from there.
-            let (duration, iso) = customExposure(d, exposure)
-            d.setExposureModeCustom(duration: duration, iso: iso, completionHandler: nil)
+            applyBias(d, exposure.bias)
+        } else {
+            if d.exposureMode != .custom { applyBias(d, 0) }
+            if d.isExposureModeSupported(.custom) {  // setExposureModeCustom raises if unsupported
+                // The setting on auto starts from where the camera has it now; the meter corrects it from there.
+                let (duration, iso) = customExposure(d, exposure)
+                d.setExposureModeCustom(duration: duration, iso: iso, completionHandler: nil)
+            }
+            applyBias(d, auto.usesCompensation ? exposure.bias : 0)
         }
         return applyWhiteBalanceMode(d, auto: auto.whiteBalance, whiteBalance)
     }
@@ -95,10 +101,11 @@ enum DeviceControl {
         return g
     }
 
-    /// Exposure compensation, clamped to what the lens allows.
+    /// Exposure compensation, clamped to what the lens allows. Sent even if the device already reports it: the
+    /// device reports a change late, so what it says may be the value before last.
     static func applyBias(_ d: some CameraDevice, _ bias: Float) {
         let clamped = min(max(bias, d.minExposureTargetBias), d.maxExposureTargetBias)
-        if d.exposureTargetBias != clamped { d.setExposureTargetBias(clamped, completionHandler: nil) }
+        d.setExposureTargetBias(clamped, completionHandler: nil)
     }
 
     /// The `activeMaxExposureDuration` for a ceiling in seconds, within the format's range (the device raises

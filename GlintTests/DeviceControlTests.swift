@@ -53,6 +53,40 @@ struct DeviceControlTests {
         #expect(d.exposureTargetBias == -1)
     }
 
+    @Test func fullAutoAfterACustomExposureIsCompensated() {
+        let d = FakeCameraDevice()
+        let priority = AutoSettings(iso: true), program = AutoSettings(iso: true, shutter: true)
+        for from in [AutoSettings(), priority] {
+            _ = DeviceControl.applyModes(
+                d, manual: true, exposure: exposure(auto: from, bias: -2), whiteBalance: keepKelvin)
+            _ = DeviceControl.applyModes(
+                d, manual: true, exposure: exposure(auto: program, bias: -2), whiteBalance: keepKelvin)
+            #expect(d.usedBias == -2 && d.exposureTargetBias == -2)
+        }
+    }
+
+    /// The camera's own compensation has to be off, or the meter that sets the other value counts it a second time.
+    @Test func takingOverOneSettingFromFullAutoCountsCompensationOnce() {
+        let d = FakeCameraDevice()
+        let program = AutoSettings(iso: true, shutter: true)
+        for auto in [AutoSettings(iso: true), AutoSettings(shutter: true)] {
+            _ = DeviceControl.applyModes(
+                d, manual: true, exposure: exposure(auto: program, bias: -2), whiteBalance: keepKelvin)
+            _ = DeviceControl.applyModes(
+                d, manual: true, exposure: exposure(auto: auto, bias: -2), whiteBalance: keepKelvin)
+            #expect(d.usedBias == 0 && d.exposureTargetBias == -2)
+        }
+    }
+
+    @Test func compensationIsSentAgainEvenWhileTheDeviceStillReportsTheOldValue() {
+        let d = FakeCameraDevice()
+        d.exposureTargetBias = -2
+        d.isBiasReportedLate = true
+        _ = DeviceControl.applyModes(
+            d, manual: true, exposure: exposure(auto: AutoSettings(shutter: true), bias: -2), whiteBalance: keepKelvin)
+        #expect(d.lastSetBias == -2)
+    }
+
     @Test func compensationIsClampedToTheLens() {
         let d = FakeCameraDevice()
         d.maxExposureTargetBias = 2
