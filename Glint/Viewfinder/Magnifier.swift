@@ -62,7 +62,7 @@ struct Magnifier: Equatable, Sendable {
 }
 
 /// Everything the GPU viewfinder needs to draw a frame: outlines (focus peaking) or not, AF squares or not,
-/// magnified or not, and zebras or not.
+/// magnified or not, zebras or not, and with the photo's exposure or not.
 struct ViewfinderSettings: Equatable, Sendable {
     var outlines = false
     var focusAreas = false  // AF squares (see FocusAreas), judged at `sensitivity`
@@ -73,6 +73,8 @@ struct ViewfinderSettings: Equatable, Sendable {
     var zebras: ZebraLevel?
     var zebraWhite = 255  // where clipped white sits in the frames (from the histogram), for zebra levels
     var crop = CentreCrop.whole  // what the lens keeps of each frame
+    var showsPhotoExposure = false  // as bright as the photo will be (see DevelopMatch)
+    var developGain: Float?  // this frame's, worked out from the meter as it arrives
 
     /// AF squares and magnifying need full-resolution frames. Zebras and peaking are happy with screen-sized ones,
     /// which cost much less battery: on an iPhone 12 Pro Max peaking added 1.1% an hour with them and 3.8% with

@@ -2,8 +2,9 @@ import Foundation
 
 /// What the camera screen's state works out to, for views and SET. Read-only, so it needs nothing private.
 extension CameraController {
-    /// Whether the GPU viewfinder draws, for outlines, zebras or magnifying.
-    var isViewfinderDrawn: Bool { aids.viewfinderSettings(isAutofocus: isAutofocus) != nil }
+    /// What the GPU viewfinder draws; nil when the camera's own preview shows.
+    var viewfinderSettings: ViewfinderSettings? { aids.viewfinderSettings(isAutofocus: isAutofocus, mode: captureMode) }
+    var isViewfinderDrawn: Bool { viewfinderSettings != nil }
 
     /// The shutter actually in use: in video, A means the 180° rule and nothing is slower than a frame.
     var effectiveShutterDenominator: Double {

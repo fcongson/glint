@@ -4,8 +4,9 @@ import Foundation
 import Metal
 import QuartzCore
 
-/// Draws the viewfinder while focus peaking, AF squares or the focus magnifier is on, each camera frame with its own
-/// outlines and magnified from the full-resolution frame, on the GPU.
+/// Draws the viewfinder while it shows the photo's exposure (`DevelopMatch`), or focus peaking, AF squares, zebras or
+/// the focus magnifier is on: each camera frame with its own exposure and outlines, magnified from the full-resolution
+/// frame, on the GPU.
 ///
 /// Peaking drawn over the system preview from separately analysed frames always trails the picture, so outlines
 /// ghost when the phone moves. Cameras draw peaking into the viewfinder image itself; this does the same. The
@@ -285,8 +286,10 @@ final class ViewfinderRenderer: @unchecked Sendable {
             encoder.setFragmentTexture(frame.luma, index: 0)
             encoder.setFragmentTexture(frame.chroma, index: 1)
             encoder.setFragmentTexture(mask, index: 2)
-            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<ViewfinderUniforms>.stride, index: 0)
             encoder.setFragmentBytes(inFocus, length: inFocus.count * MemoryLayout<Float>.stride, index: 1)
+            encoder.setFragmentBytes(
+                DevelopMatch.curve, length: DevelopMatch.curve.count * MemoryLayout<Float>.stride, index: 2)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
@@ -296,7 +299,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
     private static func uniforms(
         frame: CurrentFrame, mask: any MTLTexture, settings: ViewfinderSettings, outlines: Bool,
         areas: FocusAreas.Grid?
-    ) -> Uniforms {
+    ) -> ViewfinderUniforms {
         var magnify = SIMD4<Float>(0.5, 0.5, 1, 0)
         if let magnifier = settings.magnifier {
             let zoom = Magnifier.zoom(
@@ -310,7 +313,7 @@ final class ViewfinderRenderer: @unchecked Sendable {
         let squares = areas?.shaderUniforms(
             width: frame.work.width, height: frame.work.height,
             screenPixelsPerFramePixel: perPixel)
-        return Uniforms(
+        return ViewfinderUniforms(
             scale: frame.scale,
             matrix: frame.matrix,
             color: SIMD4(settings.appearance.color.rgb, 1),
@@ -319,7 +322,8 @@ final class ViewfinderRenderer: @unchecked Sendable {
             // Stripes about 7 points wide at the screen's scale (drawable pixels per point ≈ 3).
             zebra: SIMD4(
                 settings.zebras?.threshold(white: settings.zebraWhite) ?? 2, 21, settings.zebras == nil ? 0 : 1, 0),
-            areas: squares?.areas ?? .zero, areaColor: squares?.color ?? .zero)
+            areas: squares?.areas ?? .zero, areaColor: squares?.color ?? .zero,
+            develop: ViewfinderUniforms.develop(gain: settings.developGain))
     }
 
     /// Sends the frame to the GPU. When sweep peaking analysed it, its tile statistics come back in the completion
@@ -515,17 +519,6 @@ final class ViewfinderRenderer: @unchecked Sendable {
         var cutoff: Float
         var tilesAcross: UInt32
         var sweep: UInt32
-    }
-
-    private struct Uniforms {
-        var scale: SIMD2<Float>
-        var matrix: SIMD4<Float>
-        var color: SIMD4<Float>
-        var lines: SIMD4<Float>
-        var magnify: SIMD4<Float>
-        var zebra: SIMD4<Float>
-        var areas: SIMD4<Float>
-        var areaColor: SIMD4<Float>
     }
 
     /// Wide-colour frames are Display P3; show them as such, as the system preview does.

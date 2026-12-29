@@ -6,10 +6,10 @@ import os
 /// `renderer`, which draws the viewfinder. `output` stays attached to the session, with its connection enabled only
 /// while one is wanted, so frames only arrive then.
 ///
-/// Owned by `CaptureSession`; only `setSubjectAngle`, behind its own lock, is called from elsewhere (the
-/// orientation sensor's queue). `wants` is set from the session's actor and read on `queue`, so
-/// it sits behind a lock; `lastHistogram` is only touched by the delegate callback, which AVFoundation always
-/// calls on `queue`.
+/// Owned by `CaptureSession`; only `setSubjectAngle` (the orientation sensor's queue) and `setMeter` (wherever the
+/// device reports a change), each behind its own lock, are called from elsewhere. `wants` is set from the session's
+/// actor and read on `queue`, so it sits behind a lock; `lastHistogram` is only touched by the delegate callback,
+/// which AVFoundation always calls on `queue`.
 final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     struct Wants: Sendable, Equatable {
         var histogram = false
@@ -57,6 +57,13 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         guard white != whiteLevel else { return }
         whiteLevel = white
         if let whiteKey { whiteLevels.save(white, for: whiteKey) }
+    }
+
+    private let meter = OSAllocatedUnfairLock(initialState: DevelopMatch.Meter())
+
+    /// The light meter's latest reading, which the photo's exposure is worked out from.
+    func setMeter(_ new: DevelopMatch.Meter) {
+        meter.withLock { $0 = new }
     }
 
     private let crop = OSAllocatedUnfairLock(initialState: CentreCrop.whole)
@@ -175,6 +182,9 @@ final class FrameAnalyzer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
         if doViewfinder, var settings = current.viewfinder {
             settings.zebraWhite = whiteLevel
             settings.crop = crop.withLock { $0 }
+            if settings.showsPhotoExposure {
+                settings.developGain = DevelopMatch.gain(for: pixelBuffer, meter: meter.withLock { $0 })
+            }
             renderer?.render(pixelBuffer, settings: settings)
         }
     }

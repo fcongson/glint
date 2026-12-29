@@ -47,7 +47,7 @@ extension SetMenu {
         case fileType, aspect, look, manageLooks, flash, minShutter
         case resolution, frameRate, codec, encoding, recordingExposure, light
         case magnifier, focusAreas, subjectFocus, peakingShow, peakingMode, sensitivity, colour, lines
-        case histogram, zebras, grid, level
+        case preview, histogram, zebras, grid, level
         case toolRowPhoto, toolRowVideo, railSide
         case debugInfo
 
@@ -79,6 +79,7 @@ extension SetMenu {
             case .flash: "FLASH"
             case .minShutter: "MIN SHUTTER"
             case .light: "LIGHT"
+            case .preview: "PREVIEW"
             case .histogram: "HISTOGRAM"
             case .grid: "GRID"
             case .level: "LEVEL"
@@ -92,7 +93,7 @@ extension SetMenu {
                 .capture
             case .magnifier, .focusAreas, .subjectFocus, .peakingShow, .peakingMode, .sensitivity, .colour, .lines:
                 .focus
-            case .histogram, .zebras, .grid, .level: .display
+            case .preview, .histogram, .zebras, .grid, .level: .display
             case .toolRowPhoto, .toolRowVideo, .railSide: .layout
             case .debugInfo: .developer
             }
@@ -136,6 +137,7 @@ extension SetMenu {
             case .flash: "Flash"
             case .minShutter: "Minimum shutter speed"
             case .light: "Video light"
+            case .preview: "Viewfinder preview"
             case .histogram: "Histogram"
             case .grid: "Grid"
             case .level: "Level"
@@ -145,7 +147,7 @@ extension SetMenu {
         /// The capture mode a row is only for: the photo format in PHOTO, the video format in VIDEO.
         private var mode: CaptureMode? {
             switch self {
-            case .fileType, .aspect, .look, .manageLooks, .flash, .minShutter: .photo
+            case .fileType, .aspect, .look, .manageLooks, .flash, .minShutter, .preview: .photo
             case .resolution, .frameRate, .codec, .encoding, .recordingExposure, .light: .video
             default: nil
             }

@@ -37,9 +37,8 @@ struct SetMenuTests {
     }
 
     @Test func theDisplayPageHasWhatIsDrawnOnThePictureButNotRecorded() {
-        for mode in [CaptureMode.photo, .video] {
-            #expect(rows(on: .display, in: mode) == [.histogram, .zebras, .grid, .level])
-        }
+        #expect(rows(on: .display, in: .photo) == [.preview, .histogram, .zebras, .grid, .level])
+        #expect(rows(on: .display, in: .video) == [.histogram, .zebras, .grid, .level])
     }
 
     @Test func theLayoutPageHasTheToolRowsAndTheRailSide() {
