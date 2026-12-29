@@ -281,38 +281,43 @@ final class ViewfinderAidsModel {
             switchAids(paused, on: false)
             return Self.message(
                 paused, aids: "Low Power Mode: histogram, peaking and zebras off",
-                preview: "Low Power Mode: camera's preview, aids off")
+                preview: "Low Power Mode: showing the camera's preview",
+                both: "Low Power Mode: camera's preview, aids off")
         }
         let back = pauses.lowPowerEnded()
         if back.any { switchAids(back, on: true) }
         return nil
     }
 
-    /// Heat or load on the camera changed (see `SystemPressure`): peaking and zebras go off at serious and come
-    /// back as it eases, unless Low Power Mode has come on meanwhile, which then keeps them off until it ends.
+    /// Heat or load on the camera changed: the aids `SystemPressure` gives up at the new level go off, and the ones it
+    /// allows again come back, unless Low Power Mode has come on meanwhile, which then keeps them off until it ends.
     /// Returns what to tell the user, if anything.
     func pressureChanged(from old: SystemPressure, to level: SystemPressure, lowPowerModeIsOn: Bool) -> String? {
-        if level.pausesViewfinderAids, !old.pausesViewfinderAids {
-            let paused = pauses.pressureBegan(enabled: enabled)
+        if level > old {
+            let paused = pauses.pressureBegan(
+                pausing: level.pausedAids.subtracting(old.pausedAids), enabled: enabled)
             switchAids(paused, on: false)
             return Self.message(
                 paused, aids: "iPhone is hot: peaking and zebras off for now",
-                preview: "iPhone is hot: camera's preview, aids off for now")
+                preview: "iPhone is hot: camera's preview for now",
+                both: "iPhone is hot: camera's preview, aids off for now")
         }
-        if !level.pausesViewfinderAids, old.pausesViewfinderAids {
-            let back = pauses.pressureEased(lowPowerModeIsOn: lowPowerModeIsOn)
-            switchAids(back, on: true)
-            return Self.message(
-                back, aids: "Cooler again: peaking and zebras back on",
-                preview: "Cooler again: photo's exposure and aids back on")
-        }
-        return nil
+        let back = pauses.pressureEased(
+            allowing: old.pausedAids.subtracting(level.pausedAids), lowPowerModeIsOn: lowPowerModeIsOn)
+        switchAids(back, on: true)
+        return Self.message(
+            back, aids: "Cooler again: peaking and zebras back on", preview: "Cooler again: photo preview back on",
+            both: "Cooler again: photo preview and aids back on")
     }
 
-    /// What to say about a pause: the picture itself changing comes first, then the aids.
-    private static func message(_ changed: ViewfinderAids, aids: String, preview: String) -> String? {
-        if changed.photoPreview { return preview }
-        return changed.anyShown ? aids : nil
+    /// What to say about a pause, by whether it changes the aids, the picture itself, or both.
+    private static func message(_ changed: ViewfinderAids, aids: String, preview: String, both: String) -> String? {
+        switch (changed.anyShown, changed.photoPreview) {
+        case (true, true): both
+        case (true, false): aids
+        case (false, true): preview
+        case (false, false): nil
+        }
     }
 
     private var enabled: ViewfinderAids {

@@ -15,14 +15,26 @@ struct ViewfinderAids: Equatable, Sendable {
     var anyShown: Bool { histogram || peaking || focusAreas || zebras }
 }
 
+extension ViewfinderAids {
+    /// Combines two sets, aid by aid.
+    private func combined(_ other: ViewfinderAids, _ rule: (Bool, Bool) -> Bool) -> ViewfinderAids {
+        ViewfinderAids(
+            histogram: rule(histogram, other.histogram), peaking: rule(peaking, other.peaking),
+            focusAreas: rule(focusAreas, other.focusAreas), zebras: rule(zebras, other.zebras),
+            subjects: rule(subjects, other.subjects), photoPreview: rule(photoPreview, other.photoPreview))
+    }
+
+    func union(_ other: ViewfinderAids) -> ViewfinderAids { combined(other) { $0 || $1 } }
+    func intersection(_ other: ViewfinderAids) -> ViewfinderAids { combined(other) { $0 && $1 } }
+    func subtracting(_ other: ViewfinderAids) -> ViewfinderAids { combined(other) { $0 && !$1 } }
+}
+
 /// Remembers which aids Glint switched off by itself, and why, so each comes back when its reason ends.
 ///
-/// Low Power Mode turns off the histogram, peaking, AF squares, zebras, subject autofocus and the photo
-/// preview; heat or load (system
-/// pressure at serious and up) turns off all of those but the histogram,
-/// which is cheap. An aid the user
-/// switches themselves is theirs from then on: it's forgotten here and stays how they left it. If pressure eases while Low Power Mode is
-/// still on, what pressure paused is handed to Low Power Mode, to come back when that ends.
+/// Low Power Mode turns off all of them; heat or load turns off more as it rises (`SystemPressure.pausedAids`). An aid
+/// the user switches themselves is theirs from then on: it's forgotten here and stays how they left it. If pressure
+/// eases while Low Power Mode is still on, what pressure paused is handed to Low Power Mode, to come back when that
+/// ends.
 ///
 /// Only the bookkeeping: each call returns the aids to switch, and `ViewfinderAidsModel` switches them.
 struct ViewfinderAidPauses: Equatable, Sendable {
@@ -42,26 +54,20 @@ struct ViewfinderAidPauses: Equatable, Sendable {
         return forLowPower
     }
 
-    /// Pressure reached the level that pauses aids. Returns the aids to switch off: peaking, AF squares and zebras, if on.
-    mutating func pressureBegan(enabled: ViewfinderAids) -> ViewfinderAids {
-        let heavy = ViewfinderAids(
-            peaking: enabled.peaking, focusAreas: enabled.focusAreas, zebras: enabled.zebras,
-            subjects: enabled.subjects, photoPreview: enabled.photoPreview)
-        guard heavy.any else { return ViewfinderAids() }
-        forPressure = heavy
-        return heavy
+    /// Pressure rose to a level that pauses `aids`. Returns those of them to switch off: the ones that are on.
+    mutating func pressureBegan(pausing aids: ViewfinderAids, enabled: ViewfinderAids) -> ViewfinderAids {
+        let paused = enabled.intersection(aids)
+        forPressure = forPressure.union(paused)
+        return paused
     }
 
-    /// Pressure eased. Returns the aids to switch back on: none while Low Power Mode is on, which takes them over.
-    mutating func pressureEased(lowPowerModeIsOn: Bool) -> ViewfinderAids {
-        let paused = forPressure
-        forPressure = ViewfinderAids()
-        guard lowPowerModeIsOn else { return paused }
-        forLowPower.peaking = forLowPower.peaking || paused.peaking
-        forLowPower.focusAreas = forLowPower.focusAreas || paused.focusAreas
-        forLowPower.zebras = forLowPower.zebras || paused.zebras
-        forLowPower.subjects = forLowPower.subjects || paused.subjects
-        forLowPower.photoPreview = forLowPower.photoPreview || paused.photoPreview
+    /// Pressure eased to a level that allows `aids` again. Returns the ones to switch back on: none while Low Power
+    /// Mode is on, which takes them over.
+    mutating func pressureEased(allowing aids: ViewfinderAids, lowPowerModeIsOn: Bool) -> ViewfinderAids {
+        let back = forPressure.intersection(aids)
+        forPressure = forPressure.subtracting(aids)
+        guard lowPowerModeIsOn else { return back }
+        forLowPower = forLowPower.union(back)
         return ViewfinderAids()
     }
 

@@ -45,11 +45,44 @@ struct PhotoPreviewTests {
         #expect(showsPhoto(aids))
     }
 
-    @Test func heatShowsTheCamerasPreviewUntilItEases() {
+    /// The look and exposure are what the photo is judged by, so they outlast the aids.
+    @Test func thePhotoPreviewStaysWhileThePhoneIsHotUntilItsCritical() {
         let aids = ViewfinderAidsModel(isGPUAvailable: true)
-        #expect(aids.pressureChanged(from: .nominal, to: .serious, lowPowerModeIsOn: false) != nil)
+        aids.setPeakingShow(.always)
+        #expect(
+            aids.pressureChanged(from: .nominal, to: .serious, lowPowerModeIsOn: false)
+                == "iPhone is hot: peaking and zebras off for now")
+        #expect(showsPhoto(aids) && !aids.isPeakingShown(isAutofocus: true))
+        #expect(
+            aids.pressureChanged(from: .serious, to: .critical, lowPowerModeIsOn: false)
+                == "iPhone is hot: camera's preview for now")
+        #expect(!showsPhoto(aids) && aids.previewStyle == .photo)
+        #expect(
+            aids.pressureChanged(from: .critical, to: .serious, lowPowerModeIsOn: false)
+                == "Cooler again: photo preview back on")
+        #expect(showsPhoto(aids) && !aids.isPeakingShown(isAutofocus: true))
+        #expect(
+            aids.pressureChanged(from: .serious, to: .nominal, lowPowerModeIsOn: false)
+                == "Cooler again: peaking and zebras back on")
+        #expect(showsPhoto(aids) && aids.isPeakingShown(isAutofocus: true))
+    }
+
+    @Test func goingStraightToCriticalPausesEverythingAtOnce() {
+        let aids = ViewfinderAidsModel(isGPUAvailable: true)
+        #expect(
+            aids.pressureChanged(from: .nominal, to: .critical, lowPowerModeIsOn: false)
+                == "iPhone is hot: camera's preview, aids off for now")
         #expect(!showsPhoto(aids))
-        #expect(aids.pressureChanged(from: .serious, to: .nominal, lowPowerModeIsOn: false) != nil)
+        #expect(
+            aids.pressureChanged(from: .critical, to: .fair, lowPowerModeIsOn: false)
+                == "Cooler again: photo preview and aids back on")
+        #expect(showsPhoto(aids))
+    }
+
+    @Test func smallChangesOfPressureSayNothing() {
+        let aids = ViewfinderAidsModel(isGPUAvailable: true)
+        #expect(aids.pressureChanged(from: .nominal, to: .fair, lowPowerModeIsOn: false) == nil)
+        #expect(aids.pressureChanged(from: .fair, to: .nominal, lowPowerModeIsOn: false) == nil)
         #expect(showsPhoto(aids))
     }
 
